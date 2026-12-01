@@ -7,7 +7,7 @@ import { frameSrcdoc, SANDBOX } from "./sanitize";
 
 const FRAME_STYLE = {
   width: "100%",
-  height: "70dvh",
+  height: "65dvh",
   border: "var(--border-width) solid var(--color-border)",
   borderRadius: "var(--radius-container)",
   background: "white",

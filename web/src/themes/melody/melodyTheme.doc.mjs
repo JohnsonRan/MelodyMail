@@ -3,6 +3,6 @@ export default {
   type: "theme",
   name: "melody",
   displayName: "MelodyMail",
-  description: "Astryx neutral with the new-mail notice toast type.",
+  description: "Refined slate-cobalt mail theme with layered surfaces and new-mail notice toast.",
   maintained: false,
 };

@@ -319,6 +319,15 @@ describe("phone end to end", () => {
     await go("/?m=long", "text=Hello.");
     expect(await s.page.getByText(SENDER, { exact: true }).count()).toBeGreaterThan(0);
     expect(await cutText(SENDER)).toBe(0);
+    // A bare address without a display name wraps too (owner ruling 2026-11-17).
+    app.store.set(
+      "bare",
+      message("bare", LONG_MAIL, "Bare sender", Date.now() + 1500, { from: SENDER }),
+    );
+    await go("/?m=bare", "text=Hello.");
+    expect(await s.page.getByText(SENDER, { exact: true }).count()).toBeGreaterThan(0);
+    expect(await cutText(SENDER)).toBe(0);
+    app.store.delete("bare");
   });
 
   test("reflows a 640 px newsletter to the width of the mail frame", async () => {
@@ -407,14 +416,14 @@ describe("phone end to end", () => {
           m.getAttribute("media"),
         ]),
       );
-    expect(await metas()).toEqual([["#f1f1f1", null]]);
+    expect(await metas()).toEqual([["#f2f4f8", null]]);
     await s.page.evaluate(() => localStorage.setItem("melodymail.mode", "dark"));
     await go("/", `[data-message-row="note3"]`);
     await s.page.waitForFunction(
       () =>
-        document.querySelector('meta[name="theme-color"]')?.getAttribute("content") !== "#f1f1f1",
+        document.querySelector('meta[name="theme-color"]')?.getAttribute("content") !== "#f2f4f8",
     );
-    expect(await metas()).toEqual([["#1b1b1b", null]]);
+    expect(await metas()).toEqual([["#12151c", null]]);
     const head = await s.page.evaluate(() => ({
       viewport: document.querySelector('meta[name="viewport"]')?.getAttribute("content"),
       statusBar: document

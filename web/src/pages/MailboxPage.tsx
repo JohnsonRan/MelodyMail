@@ -4,15 +4,16 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { LayoutPanel } from "@astryxdesign/core/Layout";
+import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from "@astryxdesign/core/Layout";
+import { Heading } from "@astryxdesign/core/Text";
 import { useToast } from "@astryxdesign/core/Toast";
-import { ArrowPathIcon, EnvelopeOpenIcon, PencilSquareIcon } from "@heroicons/react/24/outline";
+import { ArrowPathIcon, EnvelopeOpenIcon } from "@heroicons/react/24/outline";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api";
 import { NARROW } from "../breakpoints";
-import { PageFrame } from "../components/PageFrame";
+import { PhoneComposeFab, SplitPane } from "../components/SplitPane";
 import { ComposeSlot, useComposeRoute } from "../compose/route";
 import { errorMessage } from "../errors";
 import {
@@ -46,8 +47,8 @@ import type { ReaderAction } from "../reader/ReaderToolbar";
 // The reader, postal-mime and DOMPurify load only when a message is opened.
 const Reader = lazy(() => import("../reader/Reader"));
 
-// At laptop width and wider the list and the reader sit side by side; below it, one pane at a
-// time (docs/M4-mailbox.md, "Layout by width"; REQUIREMENTS.md, supported widths).
+// At laptop width and wider the list and the reader sit side by side as independent full-height
+// panes (Apple Mail / Fastmail layout); below it, one pane at a time.
 const SIDE_BY_SIDE = "(min-width: 1280px)";
 const COARSE = "(pointer: coarse)";
 
@@ -83,6 +84,7 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
   const hadSelection = useRef(false);
   const [cursor, setCursor] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
+  const [busyRow, setBusyRow] = useState<{ id: string; action: string } | null>(null);
   const running = useRef(false);
 
   const go = useCallback(
@@ -220,6 +222,15 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
     [act],
   );
 
+  const onQuickAction = useCallback(
+    (action: BulkAction, item: MessageItem) => {
+      const flags = action === "read" ? { read: true } : ACTION_FLAGS[action];
+      setBusyRow({ id: item.id, action });
+      void act(action, [item.id], flags).finally(() => setBusyRow(null));
+    },
+    [act],
+  );
+
   const refresh = () => {
     void reload();
     void refreshCounts();
@@ -336,149 +347,149 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
     />
   );
 
-  // As a page, compose draws its own frame with Close and Send in the title row.
+  // Below side-by-side width, Compose and Reader each own the full viewport height.
   if (!sideBySide && composer) return composer;
   if (!sideBySide && openId) {
-    return <PageFrame title={title}>{reader}</PageFrame>;
+    return (
+      <Layout
+        height="fill"
+        header={
+          <LayoutHeader hasDivider padding={compact ? 3 : 4}>
+            <Heading level={1}>{title}</Heading>
+          </LayoutHeader>
+        }
+        content={<LayoutContent padding={0}>{reader}</LayoutContent>}
+      />
+    );
   }
 
-  return (
-    <PageFrame
-      title={title}
-      actions={
-        compact ? (
-          <>
-            <IconButton
-              label={t("mail.refresh")}
-              icon={<Icon icon={ArrowPathIcon} />}
-              variant="ghost"
-              isDisabled={runs.looping}
-              onClick={refresh}
-            />
-            <Button
-              label={selecting ? t("mail.selectDone") : t("mail.select")}
-              variant="ghost"
-              onClick={() => (selecting ? leaveSelecting() : setSelecting(true))}
-            />
-          </>
-        ) : (
-          <>
-            <Button
-              label={t("mail.refresh")}
-              icon={<Icon icon={ArrowPathIcon} size="sm" />}
-              variant="ghost"
-              isDisabled={runs.looping}
-              onClick={refresh}
-            />
-            <Button
-              label={t("mail.compose")}
-              icon={<Icon icon={PencilSquareIcon} size="sm" />}
-              variant="primary"
-              onClick={() => compose.open()}
-            />
-          </>
-        )
-      }
-      toolbar={
-        !compact || phoneSelecting ? (
-          <>
-            <BulkBar
-              count={runs.whole ? runs.whole.total : selected.size}
-              folder={folder}
-              whole={runs.whole !== null}
-              allStarred={chosen.length > 0 && chosen.every((m) => m.starred)}
-              allRead={chosen.length > 0 && chosen.every((m) => m.read)}
-              busy={busy}
-              onAction={(action) => void bulk(action)}
-              onDeleteForever={() => runs.askDelete([...selected])}
-              idle={folderNote}
-            />
-            <SelectAllBanner
-              folderName={title}
-              loaded={list.items.length}
-              offer={runs.offer}
-              whole={runs.whole}
-              progress={runs.request ? null : runs.progress}
-              onSelectAll={runs.selectWhole}
-              onClear={() => {
-                runs.leaveWhole();
-                setSelected(new Set());
-              }}
-              onStop={runs.stopLoop}
-            />
-          </>
-        ) : (
-          folderNote
-        )
-      }
-      end={
-        sideBySide && (
-          <LayoutPanel width="58%" hasDivider padding={0} label={t("mail.reader")}>
-            {composer || reader || (
-              <Center height="100%">
-                <EmptyState
-                  icon={<Icon icon={EnvelopeOpenIcon} size="lg" color="secondary" />}
-                  title={t("mail.nothingOpen")}
+  const listColumn = (
+    <Layout
+      height="fill"
+      header={
+        <LayoutHeader hasDivider padding={3} paddingBlockEnd={2}>
+          <VStack gap={1.5} hAlign="stretch">
+            <HStack hAlign="between" vAlign="center" gap={3}>
+              <Heading level={1}>{title}</Heading>
+              <HStack gap={1} vAlign="center">
+                <IconButton
+                  label={t("mail.refresh")}
+                  tooltip={t("mail.refresh")}
+                  icon={<Icon icon={ArrowPathIcon} />}
+                  variant="ghost"
+                  size={compact ? "md" : "sm"}
+                  isDisabled={runs.looping}
+                  onClick={refresh}
                 />
-              </Center>
+                {compact && (
+                  <Button
+                    label={selecting ? t("mail.selectDone") : t("mail.select")}
+                    variant="ghost"
+                    onClick={() => (selecting ? leaveSelecting() : setSelecting(true))}
+                  />
+                )}
+              </HStack>
+            </HStack>
+            {!compact || phoneSelecting ? (
+              <>
+                <BulkBar
+                  count={runs.whole ? runs.whole.total : selected.size}
+                  folder={folder}
+                  whole={runs.whole !== null}
+                  allStarred={chosen.length > 0 && chosen.every((m) => m.starred)}
+                  allRead={chosen.length > 0 && chosen.every((m) => m.read)}
+                  busy={busy}
+                  onAction={(action) => void bulk(action)}
+                  onDeleteForever={() => runs.askDelete([...selected])}
+                  idle={folderNote}
+                />
+                <SelectAllBanner
+                  folderName={title}
+                  loaded={list.items.length}
+                  offer={runs.offer}
+                  whole={runs.whole}
+                  progress={runs.request ? null : runs.progress}
+                  onSelectAll={runs.selectWhole}
+                  onClear={() => {
+                    runs.leaveWhole();
+                    setSelected(new Set());
+                  }}
+                  onStop={runs.stopLoop}
+                />
+              </>
+            ) : (
+              folderNote
             )}
-          </LayoutPanel>
+          </VStack>
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent padding={0}>
+          <ListBody
+            query={query}
+            list={list}
+            sentinel={sentinel}
+            onRetry={() => void reload()}
+            rows={{
+              folder,
+              openId,
+              onOpen: (item) => go(item.id),
+              onQuickAction: !compact ? onQuickAction : undefined,
+              busyRow,
+              selected,
+              setSelected: select,
+              onCursor: setCursor,
+              selectable: !compact || selecting,
+              // A phone row needs no header; in selection mode it holds select all.
+              hasHeader: !compact || phoneSelecting,
+              tapSelects: phoneSelecting,
+              onLongPress:
+                compact && coarse
+                  ? (item) => {
+                      setSelecting(true);
+                      setSelected(new Set([item.id]));
+                    }
+                  : undefined,
+              swipe: swipeOn
+                ? {
+                    actions: swipes,
+                    run: (item, action) => act(action, [item.id], ACTION_FLAGS[action]),
+                  }
+                : undefined,
+            }}
+          />
+          {deletable && (
+            <DeleteDialog
+              folder={deletable}
+              request={runs.request}
+              done={runs.request && runs.progress ? runs.progress.done : null}
+              onConfirm={() => void runs.confirmDelete()}
+              onCancel={runs.cancelDelete}
+            />
+          )}
+          {compact && !phoneSelecting && <PhoneComposeFab onClick={() => compose.open()} />}
+        </LayoutContent>
+      }
+    />
+  );
+
+  if (!sideBySide) return listColumn;
+
+  return (
+    <SplitPane
+      list={listColumn}
+      detailLabel={t("mail.reader")}
+      detail={
+        composer ||
+        reader || (
+          <Center height="100%" padding={6}>
+            <EmptyState
+              icon={<Icon icon={EnvelopeOpenIcon} size="lg" color="secondary" />}
+              title={t("mail.nothingOpen")}
+            />
+          </Center>
         )
       }
-    >
-      <ListBody
-        query={query}
-        list={list}
-        sentinel={sentinel}
-        onRetry={() => void reload()}
-        rows={{
-          openId,
-          onOpen: (item) => go(item.id),
-          selected,
-          setSelected: select,
-          onCursor: setCursor,
-          selectable: !compact || selecting,
-          // A phone row needs no "Message / Date" header; in selection mode it holds select all.
-          hasHeader: !compact || phoneSelecting,
-          tapSelects: phoneSelecting,
-          onLongPress:
-            compact && coarse
-              ? (item) => {
-                  setSelecting(true);
-                  setSelected(new Set([item.id]));
-                }
-              : undefined,
-          swipe: swipeOn
-            ? {
-                actions: swipes,
-                run: (item, action) => act(action, [item.id], ACTION_FLAGS[action]),
-              }
-            : undefined,
-        }}
-      />
-      {deletable && (
-        <DeleteDialog
-          folder={deletable}
-          request={runs.request}
-          done={runs.request && runs.progress ? runs.progress.done : null}
-          onConfirm={() => void runs.confirmDelete()}
-          onCancel={runs.cancelDelete}
-        />
-      )}
-      {compact && !phoneSelecting && (
-        <>
-          <div className="mail-compose-gap" />
-          <div className="mail-compose-fab">
-            <Button
-              label={t("mail.compose")}
-              icon={<Icon icon={PencilSquareIcon} size="sm" />}
-              variant="primary"
-              size="lg"
-              onClick={() => compose.open()}
-            />
-          </div>
-        </>
-      )}
-    </PageFrame>
+    />
   );
 }

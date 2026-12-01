@@ -1,6 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { HStack, StackItem } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
+import { PaperAirplaneIcon } from "@heroicons/react/24/solid";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { SaveState } from "./useCompose";
@@ -20,6 +22,7 @@ export function SendButton({
   return (
     <Button
       label={t("send")}
+      icon={<Icon icon={PaperAirplaneIcon} size="sm" />}
       variant="primary"
       tooltip={blocked || t("sendShortcut")}
       isLoading={sending}
