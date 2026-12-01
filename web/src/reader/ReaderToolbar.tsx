@@ -1,3 +1,5 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -25,6 +27,7 @@ import {
   UsersIcon,
 } from "@heroicons/react/24/outline";
 import { StarIcon } from "@heroicons/react/24/solid";
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { NARROW } from "../breakpoints";
 import type { SourceKind } from "../compose/api";
@@ -50,12 +53,17 @@ type Action = {
   isLoading?: boolean;
   /** Shown as an icon on a phone too; the rest go to the More menu there. */
   isCommon?: boolean;
+  group: "compose" | "triage" | "display";
+  isGold?: boolean;
 };
 
+const STAR_GOLD: CSSProperties = { color: "var(--color-icon-yellow)" };
+const TOOLBAR_DIVIDER: CSSProperties = { height: "var(--spacing-5)" };
+
 /**
- * The reader's action row for the open message. On a phone only the common actions are icons
- * and the rest sit in a More menu with text labels, as in the Gmail and Outlook apps. In Spam,
- * Not spam takes the place of Archive and Move to Trash; elsewhere received mail can be reported.
+ * The reader's sticky action bar. On desktop, Reply carries a text label and groups are separated
+ * by vertical dividers (Reply/Forward | Triage | Reading display), following Apple Mail and
+ * Fastmail. On a phone only the common actions are icons and the rest sit in a More menu.
  */
 export function ReaderToolbar({
   current,
@@ -96,6 +104,7 @@ export function ReaderToolbar({
     icon,
     onClick: () => onCompose(kind),
     isCommon,
+    group: "compose",
   });
   const actions: Action[] = current
     ? [
@@ -111,6 +120,7 @@ export function ReaderToolbar({
                 onClick: () => run("notSpam"),
                 isLoading: busy === "notSpam",
                 isCommon: true,
+                group: "triage" as const,
               },
             ]
           : []),
@@ -124,6 +134,7 @@ export function ReaderToolbar({
                 onClick: () => run(current.archived ? "unarchive" : "archive"),
                 isLoading: busy === "archive" || busy === "unarchive",
                 isCommon: true,
+                group: "triage" as const,
               },
             ]),
         ...(inSpam
@@ -136,6 +147,7 @@ export function ReaderToolbar({
                 onClick: () => run(inTrash ? "restore" : "trash"),
                 isLoading: busy === "trash" || busy === "restore",
                 isCommon: true,
+                group: "triage" as const,
               },
             ]),
         {
@@ -144,6 +156,8 @@ export function ReaderToolbar({
           icon: current.starred ? StarIcon : StarOutline,
           onClick: () => run(current.starred ? "unstar" : "star"),
           isLoading: busy === "star" || busy === "unstar",
+          group: "triage",
+          isGold: current.starred,
         },
         {
           key: "unread",
@@ -151,6 +165,7 @@ export function ReaderToolbar({
           icon: EnvelopeIcon,
           onClick: () => run("unread"),
           isLoading: busy === "unread",
+          group: "triage",
         },
         // Never for mail you sent (it cannot enter Spam) nor in Trash, whose actions are Restore
         // and Delete forever.
@@ -163,6 +178,7 @@ export function ReaderToolbar({
                 icon: ShieldExclamationIcon,
                 onClick: () => run("reportSpam"),
                 isLoading: busy === "reportSpam",
+                group: "triage" as const,
               },
             ]),
         ...(canShowRemote
@@ -172,13 +188,97 @@ export function ReaderToolbar({
                 label: t("mail.showRemoteImages"),
                 icon: PhotoIcon,
                 onClick: onShowRemote,
+                group: "display" as const,
               },
             ]
           : []),
       ]
     : [];
-  const shown = compact ? actions.filter((a) => a.isCommon) : actions;
-  const more = compact ? actions.filter((a) => !a.isCommon) : [];
+
+  const renderIconAction = (a: Action, size: "sm" | "md" = "sm") => (
+    <IconButton
+      key={a.key}
+      label={a.label}
+      tooltip={a.label}
+      icon={
+        <span style={a.isGold ? STAR_GOLD : undefined}>
+          <Icon icon={a.icon} />
+        </span>
+      }
+      variant="ghost"
+      size={size}
+      isLoading={a.isLoading}
+      onClick={a.onClick}
+    />
+  );
+
+  if (compact) {
+    const shown = actions.filter((a) => a.isCommon);
+    const more = actions.filter((a) => !a.isCommon);
+    return (
+      <Toolbar
+        label={t("mail.messageActions")}
+        startContent={
+          <>
+            {showBack && (
+              <IconButton
+                label={t("mail.backToList")}
+                tooltip={t("mail.backToList")}
+                icon={<Icon icon={ArrowLeftIcon} />}
+                variant="ghost"
+                onClick={onBack}
+              />
+            )}
+            {shown.map((a) => renderIconAction(a, "md"))}
+            {current && (
+              // Children, not items: Dark reading is a checkbox row whose state a screen reader
+              // hears. Astryx renders compound children as a popover only, not a bottom sheet.
+              <DropdownMenu
+                alignment="end"
+                renderTrigger={(props) => (
+                  <IconButton
+                    {...props}
+                    label={t("mail.moreActions")}
+                    icon={<Icon icon={EllipsisHorizontalIcon} />}
+                    variant="ghost"
+                  />
+                )}
+              >
+                {more.map((a) => (
+                  <DropdownMenuItem key={a.key} label={a.label} icon={a.icon} onClick={a.onClick} />
+                ))}
+                {darkReading !== null && (
+                  <DropdownMenuCheckboxItem
+                    label={t("mail.darkReading")}
+                    icon={MoonIcon}
+                    value={darkReading}
+                    onChange={onDarkReading}
+                  />
+                )}
+              </DropdownMenu>
+            )}
+          </>
+        }
+        endContent={
+          current &&
+          (inTrash || inSpam) && (
+            <IconButton
+              label={t("mail.deleteForever")}
+              tooltip={t("mail.deleteForever")}
+              icon={<Icon icon={TrashIcon} />}
+              variant="destructive"
+              onClick={onDelete}
+            />
+          )
+        }
+      />
+    );
+  }
+
+  const [reply, ...otherCompose] = actions.filter((a) => a.group === "compose");
+  const triage = actions.filter((a) => a.group === "triage");
+  const display = actions.filter((a) => a.group === "display");
+
   return (
     <Toolbar
       label={t("mail.messageActions")}
@@ -190,69 +290,49 @@ export function ReaderToolbar({
               tooltip={t("mail.backToList")}
               icon={<Icon icon={ArrowLeftIcon} />}
               variant="ghost"
+              size="sm"
               onClick={onBack}
             />
           )}
-          {shown.map((a) => (
-            <IconButton
-              key={a.key}
-              label={a.label}
-              tooltip={a.label}
-              icon={<Icon icon={a.icon} />}
-              variant="ghost"
-              isLoading={a.isLoading}
-              onClick={a.onClick}
+          {reply && (
+            <Button
+              label={reply.label}
+              icon={<Icon icon={reply.icon} size="sm" />}
+              variant="secondary"
+              size="sm"
+              onClick={reply.onClick}
             />
-          ))}
-          {current && !compact && darkReading !== null && (
+          )}
+          {otherCompose.map((a) => renderIconAction(a))}
+          {triage.length > 0 && <Divider orientation="vertical" style={TOOLBAR_DIVIDER} />}
+          {triage.map((a) => renderIconAction(a))}
+        </>
+      }
+      endContent={
+        <>
+          {display.map((a) => renderIconAction(a))}
+          {current && darkReading !== null && (
             <ToggleButton
               label={t("mail.darkReading")}
+              tooltip={t("mail.darkReading")}
               icon={<Icon icon={MoonIcon} />}
+              size="sm"
               isIconOnly
               isPressed={darkReading}
               onPressedChange={onDarkReading}
             />
           )}
-          {current && compact && (
-            // Children, not items: Dark reading is a checkbox row whose state a screen reader
-            // hears. Astryx renders compound children as a popover only, not a bottom sheet.
-            <DropdownMenu
-              alignment="end"
-              renderTrigger={(props) => (
-                <IconButton
-                  {...props}
-                  label={t("mail.moreActions")}
-                  icon={<Icon icon={EllipsisHorizontalIcon} />}
-                  variant="ghost"
-                />
-              )}
-            >
-              {more.map((a) => (
-                <DropdownMenuItem key={a.key} label={a.label} icon={a.icon} onClick={a.onClick} />
-              ))}
-              {darkReading !== null && (
-                <DropdownMenuCheckboxItem
-                  label={t("mail.darkReading")}
-                  icon={MoonIcon}
-                  value={darkReading}
-                  onChange={onDarkReading}
-                />
-              )}
-            </DropdownMenu>
+          {current && (inTrash || inSpam) && (
+            <IconButton
+              label={t("mail.deleteForever")}
+              tooltip={t("mail.deleteForever")}
+              icon={<Icon icon={TrashIcon} />}
+              variant="destructive"
+              size="sm"
+              onClick={onDelete}
+            />
           )}
         </>
-      }
-      endContent={
-        current &&
-        (inTrash || inSpam) && (
-          <IconButton
-            label={t("mail.deleteForever")}
-            tooltip={t("mail.deleteForever")}
-            icon={<Icon icon={TrashIcon} />}
-            variant="destructive"
-            onClick={onDelete}
-          />
-        )
       }
     />
   );

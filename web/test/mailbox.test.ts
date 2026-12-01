@@ -281,4 +281,19 @@ describe("mailbox end to end", () => {
       await s.page.locator("[data-message-row]").first().getAttribute("data-message-row"),
     ).toBe("fresh");
   });
+
+  test("stars and archives a single row via desktop hover quick actions without opening it", async () => {
+    const s = await open();
+    const target = row(s, "note1");
+    await target.hover();
+    await target.getByRole("button", { name: "Star" }).click();
+    await s.page.waitForTimeout(200);
+    expect(app.patches).toContainEqual({ path: "/api/messages/note1", body: { starred: true } });
+    expect(s.page.url()).toBe(`${app.origin}/`);
+    await target.hover();
+    await target.getByRole("button", { name: "Archive" }).click();
+    await target.waitFor({ state: "detached" });
+    expect(app.patches).toContainEqual({ path: "/api/messages/note1", body: { archived: true } });
+    expect(s.page.url()).toBe(`${app.origin}/`);
+  });
 });

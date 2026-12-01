@@ -7,3 +7,54 @@ html,
 body {
   background: var(--color-background-body);
 }
+
+/* Balance short headings so folder titles and email subjects break evenly. */
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+/*
+ * Subtle, high-contrast scrollbars across the three-pane workspace. Thumb uses --color-icon-secondary
+ * so it maintains at least 3:1 contrast against the surface background in both light and dark modes.
+ */
+:root {
+  --scrollbar-thumb: var(--color-icon-secondary);
+  --scrollbar-track: transparent;
+}
+
+.astryx-layout-content,
+.astryx-layout-panel,
+.astryx-side-nav {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .astryx-layout-content,
+  .astryx-layout-panel,
+  .astryx-side-nav {
+    scrollbar-width: auto;
+  }
+
+  .astryx-layout-content::-webkit-scrollbar,
+  .astryx-layout-panel::-webkit-scrollbar,
+  .astryx-side-nav::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .astryx-layout-content::-webkit-scrollbar-thumb,
+  .astryx-layout-panel::-webkit-scrollbar-thumb,
+  .astryx-side-nav::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: var(--radius-full);
+  }
+
+  .astryx-layout-content::-webkit-scrollbar-track,
+  .astryx-layout-panel::-webkit-scrollbar-track,
+  .astryx-side-nav::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}

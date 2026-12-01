@@ -3,9 +3,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Rolldown } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 
-// The Astryx neutral theme's page background (--color-background-body, light): a manifest needs
+// The melody theme's page background (--color-background-body, light): a manifest needs
 // a literal colour, and the address bar matches the app's own.
-const BACKGROUND = "#f1f1f1";
+const BACKGROUND = "#f2f4f8";
 
 /**
  * True for a module that the HTML entry reaches through static imports, i.e. one the first paint

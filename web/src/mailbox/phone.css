@@ -1,6 +1,6 @@
 /*
- * The phone list: Compose floats at the bottom end above the safe area, and the list ends with
- * a gap as tall as the button, so the last row can scroll clear of it.
+ * Mailbox list & mobile styles: floating Compose pill on phones, swipe backdrop, flush rows,
+ * open-row accent rail, unread indicator, and hover quick-action overlay on desktop.
  */
 .mail-compose-fab {
   position: fixed;
@@ -9,6 +9,11 @@
   z-index: 10;
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-high);
+}
+
+.mail-compose-fab .astryx-button {
+  border-radius: var(--radius-full);
+  padding-inline: var(--spacing-5);
 }
 
 .mail-compose-gap {
@@ -31,6 +36,62 @@
  */
 .mail-swipe-host[data-headless="true"] thead {
   visibility: collapse;
+}
+
+/* On desktop the message list header stays quiet: just the select-all checkbox, minimal chrome. */
+.mail-swipe-host thead th {
+  padding-block: var(--spacing-1);
+}
+
+/* Open conversation row: crisp inset accent rail on the start edge (>= 3:1 on all surfaces). */
+.mail-swipe-host tr[aria-current="true"] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-icon-accent);
+}
+
+/* Subtle unread dot beside the sender name; never relies on color alone (paired with bold weight). */
+.mail-unread-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: var(--spacing-2);
+  height: var(--spacing-2);
+  border-radius: var(--radius-full);
+  background: var(--color-icon-accent);
+}
+
+/* Row line-1 container so hover quick-actions sit cleanly over the date slot without reflow. */
+.mail-row-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1-5);
+  min-width: 0;
+}
+
+.mail-row-actions {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-0-5);
+  padding-inline-start: var(--spacing-2);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-surface);
+  pointer-events: none;
+}
+
+.mail-swipe-host tr:hover .mail-row-actions,
+.mail-swipe-host tr:focus-within .mail-row-actions {
+  pointer-events: auto;
+}
+
+.mail-swipe-host tr[aria-current="true"] .mail-row-actions {
+  background-color: var(--color-accent-muted);
+}
+
+.mail-swipe-host tr:hover:not([aria-current="true"]) .mail-row-actions {
+  background-image: linear-gradient(var(--color-overlay-hover), var(--color-overlay-hover));
 }
 
 .mail-swipe-backdrop {
@@ -61,4 +122,17 @@
 .mail-swipe-backdrop[data-armed="true"][data-tone="error"] {
   background: var(--color-error);
   color: var(--color-on-error);
+}
+
+/* Forced Colors Mode fallbacks so selection rail and unread indicator stay visible. */
+@media (forced-colors: active) {
+  .mail-swipe-host tr[aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .mail-unread-dot {
+    background: Highlight;
+    border: 1px solid Highlight;
+  }
 }

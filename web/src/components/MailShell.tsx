@@ -1,58 +1,45 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
+import { Icon } from "@astryxdesign/core/Icon";
 import { VStack } from "@astryxdesign/core/Layout";
 import { SideNav, SideNavItem, SideNavSection } from "@astryxdesign/core/SideNav";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import {
-  ArchiveBoxIcon,
   ArrowLeftIcon,
-  ArrowUturnRightIcon,
-  AtSymbolIcon,
-  BellIcon,
   Cog6ToothIcon,
-  DocumentTextIcon,
-  FunnelIcon,
-  GlobeAltIcon,
-  InboxIcon,
-  KeyIcon,
   MagnifyingGlassIcon,
-  NoSymbolIcon,
-  PaperAirplaneIcon,
-  ShieldCheckIcon,
-  ShieldExclamationIcon,
-  StarIcon,
-  TrashIcon,
+  PencilSquareIcon,
 } from "@heroicons/react/24/outline";
 import { Outlet, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { NARROW } from "../breakpoints";
-import type { Folder } from "../mailbox/api";
 import { MailboxProvider, useMailbox } from "../mailbox/MailboxContext";
 import { useNetwork } from "../network";
 import { PreferenceMenus } from "../preferences";
 import { AppLogo } from "./AppLogo";
+import { AtSymbolIcon, AtSymbolSolid, FOLDER_NAV, SETTINGS_NAV } from "./navItems";
 import { SystemBanners } from "./SystemBanners";
 
-const FOLDER_NAV: { folder: Folder | "drafts"; path: string; icon: typeof InboxIcon }[] = [
-  { folder: "inbox", path: "/", icon: InboxIcon },
-  { folder: "starred", path: "/starred", icon: StarIcon },
-  { folder: "sent", path: "/sent", icon: PaperAirplaneIcon },
-  { folder: "drafts", path: "/drafts", icon: DocumentTextIcon },
-  { folder: "archive", path: "/archive", icon: ArchiveBoxIcon },
-  { folder: "spam", path: "/spam", icon: ShieldExclamationIcon },
-  { folder: "trash", path: "/trash", icon: TrashIcon },
-];
+export { SETTINGS_NAV };
 
 /** An unread count for a navigation item; nothing when there is none. */
-function Unread({ count }: { count: number | undefined }) {
+function Unread({
+  count,
+  emphasized = false,
+}: {
+  count: number | undefined;
+  emphasized?: boolean;
+}) {
   const { t } = useTranslation();
   if (!count) return null;
   return (
     <Badge
+      variant={emphasized ? "blue" : "neutral"}
       label={
         <>
           {count > 999 ? "999+" : count}
@@ -62,6 +49,8 @@ function Unread({ count }: { count: number | undefined }) {
     />
   );
 }
+
+const SEARCH_WRAP = { width: "100%", maxWidth: 480 } as const;
 
 /** The search field in the app bar; `/` focuses it (see useMailShortcuts). */
 function SearchField() {
@@ -77,31 +66,57 @@ function SearchField() {
     if (q) void navigate({ to: "/search", search: { q } });
   };
   return (
-    <TextInput
-      type="search"
-      label={t("mail.search")}
-      isLabelHidden
-      placeholder={t("mail.searchPlaceholder")}
-      startIcon={MagnifyingGlassIcon}
-      value={query}
-      onChange={setQuery}
-      onEnter={submit}
-      enterKeyHint="search"
-      width="100%"
-      htmlName="q"
-    />
+    <VStack style={SEARCH_WRAP}>
+      <TextInput
+        type="search"
+        label={t("mail.search")}
+        isLabelHidden
+        placeholder={t("mail.searchPlaceholder")}
+        startIcon={MagnifyingGlassIcon}
+        value={query}
+        onChange={setQuery}
+        onEnter={submit}
+        enterKeyHint="search"
+        width="100%"
+        htmlName="q"
+      />
+    </VStack>
   );
 }
 
-// Language and theme sit in the app bar from tablet width up. On a phone the app bar has no room
-// for them, so the drawer ends with them (docs/M8-mailbox-ux.md, section 5).
+// On desktop Compose lives at the top of the sidebar (Gmail / Fastmail convention) so it is one
+// click away from every folder without competing in the list header. On a phone Compose stays a
+// floating button over the list, and language/theme sit at the end of the drawer.
 function MailNav() {
   const { t } = useTranslation();
   const compact = useMediaQuery(NARROW);
+  const navigate = useNavigate();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const search = useRouterState({
+    select: (s) => s.location.search as Record<string, unknown>,
+  }) as Record<string, unknown>;
   const { counts, addresses } = useMailbox();
+
+  const openCompose = () => {
+    const next: Record<string, string> = { compose: crypto.randomUUID() };
+    for (const k of ["m", "q"]) if (typeof search[k] === "string") next[k] = search[k] as string;
+    void navigate({ to: pathname as "/", search: next as never });
+  };
+
   return (
     <SideNav
+      topContent={
+        !compact && (
+          <Button
+            label={t("mail.compose")}
+            icon={<Icon icon={PencilSquareIcon} size="sm" />}
+            variant="primary"
+            elevation="low"
+            width="100%"
+            onClick={openCompose}
+          />
+        )
+      }
       footer={
         <VStack gap={2} hAlign="stretch">
           <SideNavItem
@@ -115,61 +130,44 @@ function MailNav() {
       }
     >
       <SideNavSection title={t("nav.mail")} isHeaderHidden>
-        {FOLDER_NAV.map(({ folder, path, icon }) => (
-          <SideNavItem
-            key={folder}
-            label={t(`folder.${folder}`)}
-            icon={icon}
-            isSelected={pathname === path}
-            href={path}
-            endContent={folder === "drafts" ? null : <Unread count={counts?.folders[folder]} />}
-          />
-        ))}
+        {FOLDER_NAV.map(({ folder, path, icon, activeIcon }) => {
+          const selected = pathname === path;
+          return (
+            <SideNavItem
+              key={folder}
+              label={t(`folder.${folder}`)}
+              icon={selected ? activeIcon : icon}
+              isSelected={selected}
+              href={path}
+              endContent={
+                folder === "drafts" ? null : (
+                  <Unread count={counts?.folders[folder]} emphasized={folder === "inbox"} />
+                )
+              }
+            />
+          );
+        })}
       </SideNavSection>
       {addresses.length > 0 && (
         <SideNavSection title={t("nav.receivingAddresses")}>
-          {addresses.map((a) => (
-            <SideNavItem
-              key={a.id}
-              label={a.address}
-              icon={AtSymbolIcon}
-              isSelected={pathname === `/address/${a.id}`}
-              href={`/address/${a.id}`}
-              endContent={<Unread count={counts?.addresses[a.id]} />}
-            />
-          ))}
+          {addresses.map((a) => {
+            const selected = pathname === `/address/${a.id}`;
+            return (
+              <SideNavItem
+                key={a.id}
+                label={a.address}
+                icon={selected ? AtSymbolSolid : AtSymbolIcon}
+                isSelected={selected}
+                href={`/address/${a.id}`}
+                endContent={<Unread count={counts?.addresses[a.id]} />}
+              />
+            );
+          })}
         </SideNavSection>
       )}
     </SideNav>
   );
 }
-
-export const SETTINGS_NAV: {
-  title: string;
-  items: { key: string; path: string; icon: typeof InboxIcon }[];
-}[] = [
-  {
-    title: "nav.mail",
-    items: [
-      { key: "domains", path: "/settings/domains", icon: GlobeAltIcon },
-      { key: "addresses", path: "/settings/addresses", icon: AtSymbolIcon },
-      { key: "forwarding", path: "/settings/forwarding", icon: ArrowUturnRightIcon },
-      { key: "rules", path: "/settings/rules", icon: FunnelIcon },
-      { key: "spamSenders", path: "/settings/spam-senders", icon: NoSymbolIcon },
-    ],
-  },
-  {
-    title: "nav.notifications",
-    items: [{ key: "notifications", path: "/settings/notifications", icon: BellIcon }],
-  },
-  {
-    title: "nav.account",
-    items: [
-      { key: "security", path: "/settings/security", icon: ShieldCheckIcon },
-      { key: "apiKeys", path: "/settings/api-keys", icon: KeyIcon },
-    ],
-  },
-];
 
 /** The side navigation of every /settings page: a way back, then the settings in groups. */
 function SettingsNav() {
@@ -183,15 +181,18 @@ function SettingsNav() {
       </SideNavSection>
       {SETTINGS_NAV.map(({ title, items }) => (
         <SideNavSection key={title} title={t(title)}>
-          {items.map(({ key, path, icon }) => (
-            <SideNavItem
-              key={key}
-              label={t(`nav.${key}`)}
-              icon={icon}
-              isSelected={pathname === path || pathname.startsWith(`${path}/`)}
-              href={path}
-            />
-          ))}
+          {items.map(({ key, path, icon, activeIcon }) => {
+            const selected = pathname === path || pathname.startsWith(`${path}/`);
+            return (
+              <SideNavItem
+                key={key}
+                label={t(`nav.${key}`)}
+                icon={selected ? activeIcon : icon}
+                isSelected={selected}
+                href={path}
+              />
+            );
+          })}
         </SideNavSection>
       ))}
     </SideNav>
@@ -199,9 +200,8 @@ function SettingsNav() {
 }
 
 /**
- * The signed-in frame: app bar with search, the mailbox navigation or, under /settings, the settings navigation, the page outlet.
- * When the network comes back the route guard runs again and the mailbox state is rebuilt, so
- * the counts, the socket and the open page load afresh.
+ * The signed-in frame: elevated app shell with zero outer padding so the split mailbox sits
+ * edge-to-edge on the workspace surface, while settings pages constrain their own readable frame.
  */
 export function MailShell() {
   const { t } = useTranslation();
@@ -216,7 +216,8 @@ export function MailShell() {
     <MailboxProvider key={epoch}>
       <AppShell
         banner={<SystemBanners />}
-        contentPadding={6}
+        variant="elevated"
+        contentPadding={0}
         style={{ height: "100dvh", minHeight: 0 }}
         topNav={
           <TopNav

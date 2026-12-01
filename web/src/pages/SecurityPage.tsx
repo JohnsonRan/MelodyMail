@@ -2,14 +2,15 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from "@astryxdesign/core/Layout";
+import { HStack } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { Heading, Text } from "@astryxdesign/core/Text";
+import { Text } from "@astryxdesign/core/Text";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../api";
+import { PageFrame } from "../components/PageFrame";
 import { RecoveryKeySection } from "../components/RecoveryKeySection";
 import { Meta, RowsSkeleton, SecuritySection } from "../components/SecuritySection";
 import { errorMessage } from "../errors";
@@ -129,146 +130,130 @@ export function SecurityPage() {
   const spec = confirm ? specOf(confirm) : null;
 
   return (
-    <Layout
-      height="fill"
-      header={
-        <LayoutHeader hasDivider>
-          <Heading level={1}>{t("security.title")}</Heading>
-        </LayoutHeader>
-      }
-      content={
-        <LayoutContent padding={4}>
-          <VStack gap={4}>
-            {loadError && <Banner status="error" title={t("security.loadFailed")} />}
+    <PageFrame title={t("security.title")}>
+      {loadError && <Banner status="error" title={t("security.loadFailed")} />}
 
-            <SecuritySection
-              title={t("security.passkeys")}
-              description={t("security.passkeysDescription")}
-            >
-              {data ? (
-                <List>
-                  {data.passkeys.map((p) => (
-                    <ListItem
-                      key={p.id}
-                      itemKey={p.id}
-                      label={p.label}
-                      description={
-                        <Meta
-                          lines={[
-                            t("security.created", { date: formatDate(p.createdAt) }),
-                            p.lastUsedAt
-                              ? t("security.lastUsed", { date: formatDate(p.lastUsedAt) })
-                              : t("security.neverUsed"),
-                          ]}
-                        />
-                      }
-                      endContent={
-                        <Button
-                          label={t("security.remove")}
-                          variant="ghost"
-                          size="sm"
-                          isDisabled={onlyOne}
-                          onClick={() => setConfirm({ kind: "passkey", passkey: p })}
-                        />
-                      }
-                    />
-                  ))}
-                </List>
-              ) : (
-                <RowsSkeleton />
-              )}
-              {onlyOne && (
-                <Text type="supporting" color="secondary">
-                  {t("security.lastPasskey")}
-                </Text>
-              )}
-              <HStack>
-                <Button
-                  label={t("security.addPasskey")}
-                  variant="secondary"
-                  isLoading={busy === "add"}
-                  isDisabled={!data}
-                  onClick={() => void onAddPasskey()}
-                />
-              </HStack>
-            </SecuritySection>
-
-            <Divider />
-
-            <SecuritySection
-              title={t("security.sessions")}
-              description={t("security.sessionsDescription")}
-            >
-              {data ? (
-                <List>
-                  {data.sessions.map((s) => (
-                    <ListItem
-                      key={`${s.createdAt}-${s.userAgent}`}
-                      label={describeUserAgent(s.userAgent) ?? t("security.unknownDevice")}
-                      description={
-                        <Meta
-                          lines={[
-                            t("security.lastSeen", { date: formatDate(s.lastSeenAt) }),
-                            ...placeLines(t, locale, s),
-                          ]}
-                        />
-                      }
-                      endContent={
-                        s.current ? (
-                          <Text type="supporting" color="secondary">
-                            {t("security.thisDevice")}
-                          </Text>
-                        ) : undefined
-                      }
-                    />
-                  ))}
-                </List>
-              ) : (
-                <RowsSkeleton />
-              )}
-              <HStack>
-                <Button
-                  label={t("security.signOutOthers")}
-                  variant="secondary"
-                  isDisabled={others === 0}
-                  onClick={() => setConfirm({ kind: "sessions" })}
-                />
-              </HStack>
-            </SecuritySection>
-
-            <Divider />
-
-            <RecoveryKeySection onError={handleError} />
-
-            <Divider />
-
-            <SecuritySection
-              title={t("security.signOut")}
-              description={t("security.signOutDescription")}
-            >
-              <HStack>
-                <Button
-                  label={t("security.signOut")}
-                  variant="secondary"
-                  isLoading={busy === "signOut"}
-                  onClick={() => void onSignOut()}
-                />
-              </HStack>
-            </SecuritySection>
-          </VStack>
-
-          <AlertDialog
-            isOpen={confirm !== null}
-            onOpenChange={(open) => !open && setConfirm(null)}
-            title={spec?.title ?? ""}
-            description={spec?.description ?? ""}
-            actionLabel={spec?.actionLabel ?? ""}
-            cancelLabel={t("security.cancel")}
-            isActionLoading={busy === "confirm"}
-            onAction={() => confirm && void onConfirm(confirm)}
+      <SecuritySection
+        title={t("security.passkeys")}
+        description={t("security.passkeysDescription")}
+      >
+        {data ? (
+          <List>
+            {data.passkeys.map((p) => (
+              <ListItem
+                key={p.id}
+                itemKey={p.id}
+                label={p.label}
+                description={
+                  <Meta
+                    lines={[
+                      t("security.created", { date: formatDate(p.createdAt) }),
+                      p.lastUsedAt
+                        ? t("security.lastUsed", { date: formatDate(p.lastUsedAt) })
+                        : t("security.neverUsed"),
+                    ]}
+                  />
+                }
+                endContent={
+                  <Button
+                    label={t("security.remove")}
+                    variant="ghost"
+                    size="sm"
+                    isDisabled={onlyOne}
+                    onClick={() => setConfirm({ kind: "passkey", passkey: p })}
+                  />
+                }
+              />
+            ))}
+          </List>
+        ) : (
+          <RowsSkeleton />
+        )}
+        {onlyOne && (
+          <Text type="supporting" color="secondary">
+            {t("security.lastPasskey")}
+          </Text>
+        )}
+        <HStack>
+          <Button
+            label={t("security.addPasskey")}
+            variant="secondary"
+            isLoading={busy === "add"}
+            isDisabled={!data}
+            onClick={() => void onAddPasskey()}
           />
-        </LayoutContent>
-      }
-    />
+        </HStack>
+      </SecuritySection>
+
+      <Divider />
+
+      <SecuritySection
+        title={t("security.sessions")}
+        description={t("security.sessionsDescription")}
+      >
+        {data ? (
+          <List>
+            {data.sessions.map((s) => (
+              <ListItem
+                key={`${s.createdAt}-${s.userAgent}`}
+                label={describeUserAgent(s.userAgent) ?? t("security.unknownDevice")}
+                description={
+                  <Meta
+                    lines={[
+                      t("security.lastSeen", { date: formatDate(s.lastSeenAt) }),
+                      ...placeLines(t, locale, s),
+                    ]}
+                  />
+                }
+                endContent={
+                  s.current ? (
+                    <Text type="supporting" color="secondary">
+                      {t("security.thisDevice")}
+                    </Text>
+                  ) : undefined
+                }
+              />
+            ))}
+          </List>
+        ) : (
+          <RowsSkeleton />
+        )}
+        <HStack>
+          <Button
+            label={t("security.signOutOthers")}
+            variant="secondary"
+            isDisabled={others === 0}
+            onClick={() => setConfirm({ kind: "sessions" })}
+          />
+        </HStack>
+      </SecuritySection>
+
+      <Divider />
+
+      <RecoveryKeySection onError={handleError} />
+
+      <Divider />
+
+      <SecuritySection title={t("security.signOut")} description={t("security.signOutDescription")}>
+        <HStack>
+          <Button
+            label={t("security.signOut")}
+            variant="secondary"
+            isLoading={busy === "signOut"}
+            onClick={() => void onSignOut()}
+          />
+        </HStack>
+      </SecuritySection>
+      <AlertDialog
+        isOpen={confirm !== null}
+        onOpenChange={(open) => !open && setConfirm(null)}
+        title={spec?.title ?? ""}
+        description={spec?.description ?? ""}
+        actionLabel={spec?.actionLabel ?? ""}
+        cancelLabel={t("security.cancel")}
+        isActionLoading={busy === "confirm"}
+        onAction={() => confirm && void onConfirm(confirm)}
+      />
+    </PageFrame>
   );
 }

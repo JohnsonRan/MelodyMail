@@ -3,7 +3,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
+import {
+  HStack,
+  Layout,
+  LayoutContent,
+  LayoutFooter,
+  LayoutHeader,
+  VStack,
+} from "@astryxdesign/core/Layout";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
@@ -32,7 +39,7 @@ type Props = {
   draftId: string;
   source: { id: string; kind: ComposeKind } | null;
   onClose: () => void;
-  /** Beside the list the panel draws its own heading; as a page the frame draws the title. */
+  /** Beside the list the panel pins its own header and footer; as a page the frame holds Send. */
   isPanel: boolean;
 };
 
@@ -100,8 +107,6 @@ export default function ComposeView({ draftId, source, onClose, isPanel }: Props
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  // As a page, Close and Send sit in the title row (ComposePageFrame); beside the list the panel
-  // draws its own heading and keeps Send with the other actions.
   const ready = c.status === "ready" && setup !== null;
   const send = (
     <SendButton
@@ -110,33 +115,52 @@ export default function ComposeView({ draftId, source, onClose, isPanel }: Props
       blocked={ready ? blocked : ""}
     />
   );
-  const framed = (body: ReactNode) =>
+
+  // Closing keeps the draft: a pending save runs when compose unmounts.
+  const panelHeader = (
+    <LayoutHeader hasDivider padding={3}>
+      <HStack hAlign="between" vAlign="center" gap={2}>
+        <Heading level={2}>{t(source ? `title.${source.kind}` : "title.new")}</Heading>
+        <IconButton
+          label={t("close")}
+          tooltip={t("close")}
+          icon={<Icon icon={XMarkIcon} />}
+          variant="ghost"
+          size="sm"
+          onClick={onClose}
+        />
+      </HStack>
+    </LayoutHeader>
+  );
+
+  const framed = (body: ReactNode, footer?: ReactNode) =>
     isPanel ? (
-      body
+      <VStack height="100%" hAlign="stretch" data-compose="">
+        <Layout
+          height="fill"
+          header={panelHeader}
+          content={<LayoutContent padding={5}>{body}</LayoutContent>}
+          footer={
+            footer && (
+              <LayoutFooter hasDivider padding={3}>
+                {footer}
+              </LayoutFooter>
+            )
+          }
+        />
+      </VStack>
     ) : (
       <ComposePageFrame kind={source?.kind} onClose={onClose} send={send}>
-        {body}
+        <VStack gap={4} hAlign="stretch" data-compose="">
+          {body}
+          {footer}
+        </VStack>
       </ComposePageFrame>
     );
 
-  // Closing keeps the draft: a pending save runs when compose unmounts.
-  const heading = isPanel && (
-    <HStack hAlign="between" vAlign="center" gap={2}>
-      <Heading level={2}>{t(source ? `title.${source.kind}` : "title.new")}</Heading>
-      <IconButton
-        label={t("close")}
-        tooltip={t("close")}
-        icon={<Icon icon={XMarkIcon} />}
-        variant="ghost"
-        onClick={onClose}
-      />
-    </HStack>
-  );
-
   if (c.status !== "ready" || !setup) {
     return framed(
-      <VStack gap={4} hAlign="stretch" padding={isPanel ? 4 : 0}>
-        {heading}
+      <VStack gap={3} hAlign="stretch">
         {c.status === "failed" ? (
           <Banner status="error" title={t("loadFailed")} />
         ) : (
@@ -146,9 +170,20 @@ export default function ComposeView({ draftId, source, onClose, isPanel }: Props
     );
   }
 
+  const footer = (
+    <VStack gap={2} hAlign="stretch">
+      {c.quota && <QuotaLine quota={c.quota} />}
+      <ComposeActions
+        send={isPanel ? send : null}
+        onSave={() => void c.saveNow(true)}
+        save={c.save}
+        onDiscard={() => setConfirmDiscard(true)}
+      />
+    </VStack>
+  );
+
   return framed(
-    <VStack gap={4} hAlign="stretch" padding={isPanel ? 4 : 0} data-compose="">
-      {heading}
+    <VStack gap={3} hAlign="stretch">
       {source?.kind === "again" && (
         <Banner status="warning" title={t("again.title")} description={t("again.description")} />
       )}
@@ -256,13 +291,6 @@ export default function ComposeView({ draftId, source, onClose, isPanel }: Props
           }
         />
       )}
-      {c.quota && <QuotaLine quota={c.quota} />}
-      <ComposeActions
-        send={isPanel ? send : null}
-        onSave={() => void c.saveNow(true)}
-        save={c.save}
-        onDiscard={() => setConfirmDiscard(true)}
-      />
       <AlertDialog
         isOpen={confirmDiscard}
         onOpenChange={setConfirmDiscard}
@@ -277,5 +305,6 @@ export default function ComposeView({ draftId, source, onClose, isPanel }: Props
         }}
       />
     </VStack>,
+    footer,
   );
 }

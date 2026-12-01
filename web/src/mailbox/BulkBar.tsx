@@ -1,8 +1,8 @@
+import { Badge } from "@astryxdesign/core/Badge";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
-import { Text } from "@astryxdesign/core/Text";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import {
   ArchiveBoxIcon,
@@ -24,12 +24,11 @@ import type { Folder } from "./api";
 type MenuItem = { label: string; icon: typeof StarIcon; onClick: () => void };
 
 /**
- * The actions on the selected rows, always shown on desktop so the list does not move on
- * selection. Trash has Restore and Delete forever, Spam has Not spam and Delete forever, and the
- * other folders Report spam (never Sent). Until rows are selected the end of the bar shows `idle`
- * (Trash and Spam: the 30-day note and Empty). On a phone, star, read state and Report spam sit
- * in a More menu with text labels, as in the reader. In whole-folder mode Report spam is labelled
- * Move to Spam: it remembers no sender (docs/M8-mailbox-ux.md, "Filing").
+ * The actions on the selected rows, compactly docked inside the list column header on desktop so
+ * the list never shifts on selection. Trash has Restore and Delete forever, Spam has Not spam and
+ * Delete forever, and the other folders Report spam (never Sent). Until rows are selected the end
+ * of the bar shows `idle` (Trash and Spam: the 30-day note and Empty). On a phone, star, read
+ * state and Report spam sit in a More menu with text labels, as in the reader.
  */
 export function BulkBar({
   count,
@@ -56,6 +55,7 @@ export function BulkBar({
   const compact = useMediaQuery(NARROW);
   const inTrash = folder === "trash";
   const inSpam = folder === "spam";
+  const controlSize = compact ? "md" : "sm";
   const button = (
     action: BulkAction,
     label: string,
@@ -67,6 +67,7 @@ export function BulkBar({
       tooltip={label}
       icon={<Icon icon={icon} />}
       variant="ghost"
+      size={controlSize}
       isDisabled={count === 0}
       isLoading={loading.includes(busy as BulkAction)}
       onClick={() => onAction(action)}
@@ -104,6 +105,7 @@ export function BulkBar({
               tooltip={t("mail.deleteForever")}
               icon={<Icon icon={TrashIcon} />}
               variant="ghost"
+              size={controlSize}
               isDisabled={count === 0}
               isLoading={busy === "delete"}
               onClick={onDeleteForever}
@@ -139,15 +141,7 @@ export function BulkBar({
           )}
         </>
       }
-      endContent={
-        count > 0 ? (
-          <Text type="supporting" textWrap="nowrap">
-            {t("mail.selected", { count })}
-          </Text>
-        ) : (
-          idle
-        )
-      }
+      endContent={count > 0 ? <Badge variant="blue" label={t("mail.selected", { count })} /> : idle}
     />
   );
 }

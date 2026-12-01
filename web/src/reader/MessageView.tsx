@@ -8,7 +8,7 @@ import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { Token } from "@astryxdesign/core/Token";
 import { PaperClipIcon } from "@heroicons/react/24/outline";
-import { useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MessageDetail } from "../mailbox/api";
 import { formatFullDate, formatSize } from "../mailbox/format";
@@ -28,6 +28,9 @@ type Load =
 
 const addressList = (list: MailAddress[]) =>
   list.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)).join(", ");
+
+const LABEL_COL: CSSProperties = { minWidth: 52, flexShrink: 0 };
+const VALUE_WRAP: CSSProperties = { overflowWrap: "anywhere" };
 
 /** Downloads and parses one message in the browser (docs/M4-mailbox.md, "Reading mail", 1). */
 function useParsedMail(message: MessageDetail): Load {
@@ -86,11 +89,17 @@ function Header({
         </HStack>
       )}
       {rows.map(([label, value]) => (
-        <HStack key={label} gap={2}>
-          <Text type="supporting" color="secondary" textWrap="nowrap">
-            {label}
-          </Text>
-          <Text type="supporting">{value}</Text>
+        <HStack key={label} gap={2} vAlign="start">
+          <StackItem style={LABEL_COL}>
+            <Text type="supporting" color="secondary" textWrap="nowrap">
+              {label}
+            </Text>
+          </StackItem>
+          <StackItem size="fill">
+            <Text type="supporting" style={VALUE_WRAP}>
+              {value}
+            </Text>
+          </StackItem>
         </HStack>
       ))}
     </VStack>
@@ -121,7 +130,7 @@ function Attachments({ parts }: { parts: MailPart[] }) {
           endContent={
             <Button
               label={t("mail.download")}
-              variant="ghost"
+              variant="secondary"
               size="sm"
               onClick={() => void downloadPart(part, t("mail.unnamedAttachment")).catch(() => {})}
             />

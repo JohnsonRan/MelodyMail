@@ -1,7 +1,17 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Avatar } from "@astryxdesign/core/Avatar";
 import { Banner } from "@astryxdesign/core/Banner";
+import { Card } from "@astryxdesign/core/Card";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
+import { Divider } from "@astryxdesign/core/Divider";
+import {
+  HStack,
+  Layout,
+  LayoutContent,
+  LayoutHeader,
+  StackItem,
+  VStack,
+} from "@astryxdesign/core/Layout";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import { useTheme } from "@astryxdesign/core/theme";
@@ -25,6 +35,7 @@ import { SentStatus } from "./SentStatus";
 
 // A sender address longer than the line wraps rather than running off a phone screen.
 const WRAP_ANYWHERE = { overflowWrap: "anywhere" } as const;
+const NO_SHRINK = { flexShrink: 0 } as const;
 
 type Props = {
   id: string;
@@ -38,7 +49,7 @@ type Props = {
   /** Reply, reply all or forward the open message, or send it again as a new one. */
   onCompose: (kind: ComposeKind, message: MessageDetail) => void;
   busy: string | null;
-  /** Side by side the pane pads itself; alone, the page frame already does. */
+  /** Side by side the pane uses roomy reading padding; on phone it stays tighter. */
   isPadded: boolean;
 };
 
@@ -59,7 +70,39 @@ type Thread =
   | { state: "failed" }
   | { state: "ready"; messages: MessageDetail[] };
 
-/** The thread view, oldest first, with the newest and the opened message expanded. */
+function SenderRow({ message, language }: { message: MessageDetail; language: string }) {
+  const name = senderName(message.from);
+  const address = senderAddress(message.from);
+  return (
+    <HStack gap={3} vAlign="center" style={SELECTABLE}>
+      <StackItem style={NO_SHRINK}>
+        <Avatar name={name} size={36} tooltip={false} />
+      </StackItem>
+      <StackItem size="fill">
+        <VStack gap={0}>
+          <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
+            <Text weight="semibold" style={WRAP_ANYWHERE}>
+              {name}
+            </Text>
+            <Text type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>
+              {formatListDate(message.receivedAt, language)}
+            </Text>
+          </HStack>
+          {address !== name && (
+            <Text type="supporting" color="secondary" style={WRAP_ANYWHERE}>
+              {address}
+            </Text>
+          )}
+        </VStack>
+      </StackItem>
+    </HStack>
+  );
+}
+
+/**
+ * The reading pane: sticky toolbar header above a calm scrollable message canvas. Single messages
+ * render directly with a sender avatar header; multi-message threads group into collapsible cards.
+ */
 export default function Reader({
   id,
   folder,
@@ -187,94 +230,106 @@ export default function Reader({
     />
   );
 
+  const single = thread.state === "ready" && thread.messages.length === 1;
+
   return (
-    <VStack gap={4} hAlign="stretch" padding={isPadded ? 4 : 0}>
-      {toolbar}
-      {thread.state === "loading" && (
-        <VStack gap={3} hAlign="stretch">
-          <Skeleton height="var(--size-control-lg)" />
-          <Skeleton height="var(--size-control-lg)" index={1} />
-          <Skeleton height="var(--size-control-lg)" index={2} />
-        </VStack>
-      )}
-      {thread.state === "failed" && <Banner status="error" title={t("mail.threadFailed")} />}
-      {thread.state === "ready" && (
-        <>
-          <Heading level={2} style={SELECTABLE}>
-            {current?.subject || t("mail.noSubject")}
-          </Heading>
-          {current?.direction === "out" && (
-            <SentStatus
-              message={current}
-              onRetried={(status) => setStatus(current.id, status)}
-              onSendAsNew={() => onCompose("again", current)}
-            />
-          )}
-          {canShowRemote && (
-            <Text type="supporting" color="secondary">
-              {t("mail.remoteBlocked")}
-            </Text>
-          )}
-          {spam && current && remote.has(current.id) && (
-            <Text type="supporting" color="secondary">
-              {t("mail.spamRemoteBlocked")}
-            </Text>
-          )}
-          {thread.messages.map((m) => (
-            <Collapsible
-              key={m.id}
-              isOpen={expanded.has(m.id)}
-              onOpenChange={(open) =>
-                setExpanded((prev) => {
-                  const next = new Set(prev);
-                  if (open) next.add(m.id);
-                  else next.delete(m.id);
-                  return next;
-                })
-              }
-              trigger={
-                <HStack gap={2} vAlign="center" style={SELECTABLE}>
-                  <StackItem size="fill">
-                    <HStack gap={2} vAlign="center" wrap="wrap">
-                      <Text weight={m.read ? "normal" : "semibold"}>{senderName(m.from)}</Text>
-                      {senderAddress(m.from) !== senderName(m.from) && (
-                        <Text type="supporting" color="secondary" style={WRAP_ANYWHERE}>
-                          {senderAddress(m.from)}
-                        </Text>
-                      )}
-                    </HStack>
-                  </StackItem>
-                  <Text type="supporting" textWrap="nowrap">
-                    {formatListDate(m.receivedAt, i18n.language)}
-                  </Text>
-                </HStack>
-              }
-            >
-              {expanded.has(m.id) && (
-                <MessageView
-                  message={m}
-                  remoteImages={allowRemote.has(m.id) && !inSpam(m)}
-                  darkReading={mode === "dark" && dark.has(m.id)}
-                  onContent={reportContent}
-                />
-              )}
-            </Collapsible>
-          ))}
-        </>
-      )}
-      <AlertDialog
-        isOpen={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title={t("mail.deleteForeverTitle")}
-        description={t("mail.deleteForeverDescription")}
-        actionLabel={t("mail.deleteForever")}
-        cancelLabel={t("common.cancel")}
-        isActionLoading={busy === "delete"}
-        onAction={async () => {
-          await run("delete");
-          setConfirmDelete(false);
-        }}
-      />
-    </VStack>
+    <Layout
+      height="fill"
+      header={
+        <LayoutHeader hasDivider padding={3}>
+          {toolbar}
+        </LayoutHeader>
+      }
+      content={
+        <LayoutContent padding={isPadded ? 6 : 4}>
+          <VStack gap={4} hAlign="stretch">
+            {thread.state === "loading" && (
+              <VStack gap={3} hAlign="stretch">
+                <Skeleton height="var(--size-control-lg)" />
+                <Skeleton height="var(--size-control-lg)" index={1} />
+                <Skeleton height="var(--size-control-lg)" index={2} />
+              </VStack>
+            )}
+            {thread.state === "failed" && <Banner status="error" title={t("mail.threadFailed")} />}
+            {thread.state === "ready" && (
+              <>
+                <Heading level={2} style={SELECTABLE}>
+                  {current?.subject || t("mail.noSubject")}
+                </Heading>
+                {current?.direction === "out" && (
+                  <SentStatus
+                    message={current}
+                    onRetried={(status) => setStatus(current.id, status)}
+                    onSendAsNew={() => onCompose("again", current)}
+                  />
+                )}
+                {canShowRemote && <Banner status="info" title={t("mail.remoteBlocked")} />}
+                {spam && current && remote.has(current.id) && (
+                  <Banner status="warning" title={t("mail.spamRemoteBlocked")} />
+                )}
+                {single && thread.messages[0] ? (
+                  <VStack gap={4} hAlign="stretch">
+                    <SenderRow message={thread.messages[0]} language={i18n.language} />
+                    <Divider />
+                    <MessageView
+                      message={thread.messages[0]}
+                      remoteImages={
+                        allowRemote.has(thread.messages[0].id) && !inSpam(thread.messages[0])
+                      }
+                      darkReading={mode === "dark" && dark.has(thread.messages[0].id)}
+                      onContent={reportContent}
+                    />
+                  </VStack>
+                ) : (
+                  <VStack gap={3} hAlign="stretch">
+                    {thread.messages.map((m) => (
+                      <Card key={m.id} padding={4} width="100%">
+                        <Collapsible
+                          isOpen={expanded.has(m.id)}
+                          onOpenChange={(open) =>
+                            setExpanded((prev) => {
+                              const next = new Set(prev);
+                              if (open) next.add(m.id);
+                              else next.delete(m.id);
+                              return next;
+                            })
+                          }
+                          trigger={<SenderRow message={m} language={i18n.language} />}
+                        >
+                          {expanded.has(m.id) && (
+                            <VStack gap={4} hAlign="stretch" padding={1}>
+                              <Divider />
+                              <MessageView
+                                message={m}
+                                remoteImages={allowRemote.has(m.id) && !inSpam(m)}
+                                darkReading={mode === "dark" && dark.has(m.id)}
+                                onContent={reportContent}
+                              />
+                            </VStack>
+                          )}
+                        </Collapsible>
+                      </Card>
+                    ))}
+                  </VStack>
+                )}
+              </>
+            )}
+          </VStack>
+          <AlertDialog
+            isOpen={confirmDelete}
+            onOpenChange={setConfirmDelete}
+            title={t("mail.deleteForeverTitle")}
+            description={t("mail.deleteForeverDescription")}
+            actionLabel={t("mail.deleteForever")}
+            cancelLabel={t("common.cancel")}
+            isActionLoading={busy === "delete"}
+            onAction={async () => {
+              await run("delete");
+              setConfirmDelete(false);
+            }}
+          />
+        </LayoutContent>
+      }
+    />
   );
 }

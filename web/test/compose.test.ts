@@ -300,4 +300,13 @@ describe("compose end to end", () => {
     );
     expect(s.remote).toEqual([]);
   });
+
+  test("pins Send inside the desktop compose panel footer at 1280x800 without scrolling", async () => {
+    const s = await open("/?compose=draft-footer-1", 1280);
+    await s.page.setViewportSize({ width: 1280, height: 800 });
+    const send = compose(s).getByRole("button", { name: "Send", exact: true });
+    await send.waitFor();
+    const box = await send.boundingBox();
+    expect(box && box.y >= 0 && box.y + box.height <= 800).toBe(true);
+  });
 });
