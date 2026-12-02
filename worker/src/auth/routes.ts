@@ -46,8 +46,9 @@ async function checkSetupToken(c: Ctx, given: unknown): Promise<Response | null>
 
 export function registerAuthRoutes(auth: Hono<AppEnv>): void {
   publicRoute(auth, "GET", "/state", async (c) => {
-    const [initialized, session] = await Promise.all([isInitialized(c), readSession(c)]);
-    return c.json({ initialized, authenticated: session !== null });
+    const session = await readSession(c);
+    if (session) return c.json({ initialized: true, authenticated: true });
+    return c.json({ initialized: await isInitialized(c), authenticated: false });
   });
 
   publicRoute(auth, "POST", "/setup/options", rateLimit, async (c) => {

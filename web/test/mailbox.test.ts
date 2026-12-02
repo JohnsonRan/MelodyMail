@@ -296,4 +296,21 @@ describe("mailbox end to end", () => {
     expect(app.patches).toContainEqual({ path: "/api/messages/note1", body: { archived: true } });
     expect(s.page.url()).toBe(`${app.origin}/`);
   });
+
+  test("caches authenticated state across folder navigations and clears it when session ends", async () => {
+    const s = await open();
+    expect(app.authStateCalls).toBe(1);
+    const nav = s.page.getByRole("navigation", { name: "Side navigation" });
+    await nav.getByRole("link", { name: "Archive" }).click();
+    await s.page.getByRole("heading", { name: "Archive", level: 1 }).waitFor();
+    await nav.getByRole("link", { name: "Inbox" }).click();
+    await row(s, "note1").waitFor();
+    expect(app.authStateCalls).toBe(1);
+    // Ending the session over the hub clears the cache so /login checks fresh and stays there.
+    app.authenticated = false;
+    for (const ws of app.sockets) ws.close(4001, "session ended");
+    await s.page.getByRole("heading", { name: "Sign in", level: 1 }).waitFor();
+    expect(s.page.url()).toBe(`${app.origin}/login`);
+    expect(app.authStateCalls).toBe(2);
+  });
 });

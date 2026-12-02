@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { api, getAuthState } from "../api";
+import { api, clearAuthStateCache, getAuthState } from "../api";
 import { notifyWhenHidden } from "../pwa/notifyHidden";
 import { resyncSubscription } from "../pwa/push";
 import type { Address } from "../settings";
@@ -81,6 +81,7 @@ function useEventSocket(onEvent: (event: MailEvent) => void) {
 
     const signIn = () => {
       stopped = true;
+      clearAuthStateCache();
       void navigate({ to: "/login" });
     };
 
