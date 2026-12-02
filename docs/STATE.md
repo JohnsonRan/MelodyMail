@@ -4957,5 +4957,5 @@ After deployment `https://mail.ihtw.moe/api/health` answered 200 with `{"ok":tru
 shell and `sw.js` answered 200. Production served `assets/sentCopy-BnjYrJsP.js`, the chunk that
 holds the frame stylesheet, byte for byte as built locally, new rule included.
 
-Not verified: the reader on a physical iPhone. Installed apps keep the previous version until the
-owner chooses Reload in the update prompt or restarts the app.
+The owner checked the carrier notice on their iPhone after the update and reported that it
+displays correctly (2026-12-02).
