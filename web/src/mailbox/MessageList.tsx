@@ -1,7 +1,4 @@
-import { Avatar } from "@astryxdesign/core/Avatar";
 import { useContainerReveal, useMediaQuery } from "@astryxdesign/core/hooks";
-import { Icon } from "@astryxdesign/core/Icon";
-import { HStack, StackItem, VStack } from "@astryxdesign/core/Layout";
 import {
   pixel,
   proportional,
@@ -11,9 +8,7 @@ import {
   useTableSelection,
   useTableSelectionState,
 } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { PaperClipIcon, StarIcon } from "@heroicons/react/24/solid";
 import {
   type CSSProperties,
   type Dispatch,
@@ -27,15 +22,11 @@ import { useTranslation } from "react-i18next";
 import { NARROW } from "../breakpoints";
 import type { BulkAction, SwipeAction, SwipeSide } from "./actions";
 import { type Folder, type MessageItem, senderName } from "./api";
-import { formatListDate } from "./format";
-import { RowQuickActions } from "./RowQuickActions";
-import { SendStatusLabel } from "./SendStatusLabel";
+import { MessageRowContent } from "./MessageRowContent";
 import { SwipeBackdrop } from "./SwipeBackdrop";
 import { isRowItself, useRowGestures } from "./useRowGestures";
 
 type Row = MessageItem & Record<string, unknown>;
-
-const NO_SHRINK = { flexShrink: 0 };
 
 // touch-action: pan-y on the cells (it does not apply to a table row) leaves vertical scrolling
 // to the browser and keeps horizontal moves for the row's own gestures. The callout would offer
@@ -43,7 +34,6 @@ const NO_SHRINK = { flexShrink: 0 };
 const GESTURE_ROW: CSSProperties = { WebkitTouchCallout: "none" };
 const GESTURE_CELL: CSSProperties = { touchAction: "pan-y" };
 const OPEN_CELL_STYLE: CSSProperties = { backgroundColor: "var(--color-accent-muted)" };
-const STAR_COLOR: CSSProperties = { color: "var(--color-icon-yellow)" };
 
 // The row opens the message; its checkbox only selects it. Under a coarse pointer the whole
 // selection cell, at least TOUCH_TARGET wide, selects: the 24 px box gets a 44 px target
@@ -116,7 +106,7 @@ export function MessageList({
     run: (item: MessageItem, action: SwipeAction) => Promise<boolean>;
   };
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const compact = useMediaQuery(NARROW);
   const coarse = useMediaQuery(COARSE);
   const rows = messages as Row[];
@@ -130,6 +120,7 @@ export function MessageList({
     () => (hoverActionsOn ? getContainerProps() : null),
     [getContainerProps, hoverActionsOn],
   );
+  const indexById = useMemo(() => new Map(messages.map((m, i) => [m.id, i])), [messages]);
   const { gestures, view } = useRowGestures<MessageItem>({
     enabled: onLongPress !== undefined && !tapSelects,
     onLongPress: (item) => onLongPress?.(item),
@@ -195,7 +186,10 @@ export function MessageList({
           tabIndex: 0,
           "data-message-row": item.id,
           "aria-current": item.id === openId ? true : undefined,
-          onFocus: () => onCursor(messages.indexOf(item)),
+          onFocus: () => {
+            const index = indexById.get(item.id);
+            if (index !== undefined) onCursor(index);
+          },
           onClick: (event) => {
             if (gestures.swallowClick() || !isRowItself(event)) return;
             if (tapSelects) toggle(item.id);
@@ -221,7 +215,7 @@ export function MessageList({
       coarse,
       containerReveal,
       gestures,
-      messages,
+      indexById,
       onCursor,
       onLongPress,
       onOpen,
@@ -244,112 +238,27 @@ export function MessageList({
         // removing the spreadsheet-like visible label above the inbox rows.
         header: <VisuallyHidden>{t("mail.message")}</VisuallyHidden>,
         width: proportional(1, { minWidth: 200 }),
-        renderCell: (item) => {
-          const sender =
-            item.direction === "out"
-              ? t("mail.toLine", { to: item.to ?? "" })
-              : senderName(item.from);
-          const avatarName =
-            item.direction === "out" ? item.to?.split(",")[0]?.trim() || sender : sender;
-          return (
-            <HStack gap={3} vAlign="start">
-              {!compact && (
-                <StackItem style={NO_SHRINK}>
-                  <Avatar name={avatarName} size={32} tooltip={false} />
-                </StackItem>
-              )}
-              <StackItem size="fill">
-                <VStack gap={0.5}>
-                  <div className="mail-row-top">
-                    {!item.read && (
-                      <>
-                        <span className="mail-unread-dot" aria-hidden="true" />
-                        <VisuallyHidden>{t("mail.unread")}</VisuallyHidden>
-                      </>
-                    )}
-                    <StackItem size="fill">
-                      <Text
-                        maxLines={1}
-                        weight={item.read ? "normal" : "semibold"}
-                        color={item.read ? "secondary" : "primary"}
-                      >
-                        {sender}
-                      </Text>
-                    </StackItem>
-                    {item.direction === "out" && (
-                      <StackItem style={NO_SHRINK}>
-                        <SendStatusLabel status={item.status} />
-                      </StackItem>
-                    )}
-                    <span
-                      className={hideOnHover?.className}
-                      style={{
-                        ...hideOnHover?.style,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "var(--spacing-1)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {item.hasAttachments && (
-                        <Icon
-                          icon={PaperClipIcon}
-                          size="sm"
-                          color="secondary"
-                          label={t("mail.hasAttachments")}
-                        />
-                      )}
-                      {item.starred && (
-                        <span style={STAR_COLOR}>
-                          <Icon icon={StarIcon} size="sm" label={t("mail.starred")} />
-                        </span>
-                      )}
-                      <Text
-                        type="supporting"
-                        color={item.read ? "secondary" : "accent"}
-                        weight={item.read ? "normal" : "semibold"}
-                        textWrap="nowrap"
-                        hasTabularNumbers
-                      >
-                        {formatListDate(item.receivedAt, i18n.language)}
-                      </Text>
-                    </span>
-                    {hoverActionsOn && onQuickAction && (
-                      <RowQuickActions
-                        item={item}
-                        folder={folder}
-                        busyAction={busyRow?.id === item.id ? busyRow.action : null}
-                        className={showOnHover?.className}
-                        style={showOnHover?.style}
-                        onAction={onQuickAction}
-                      />
-                    )}
-                  </div>
-                  <Text maxLines={1} weight={item.read ? "normal" : "semibold"}>
-                    {item.subject || t("mail.noSubject")}
-                  </Text>
-                  <Text maxLines={1} type="supporting" color="secondary">
-                    {(item.status === "parsed" || item.direction === "out") && item.snippet
-                      ? item.snippet
-                      : t("mail.noPreview")}
-                  </Text>
-                </VStack>
-              </StackItem>
-            </HStack>
-          );
-        },
+        renderCell: (item) => (
+          <MessageRowContent
+            item={item}
+            folder={folder}
+            compact={compact}
+            hoverActionsOn={hoverActionsOn}
+            busyAction={busyRow?.id === item.id ? busyRow.action : null}
+            hideOnHover={hideOnHover}
+            showOnHover={showOnHover}
+            onQuickAction={onQuickAction}
+          />
+        ),
       },
     ];
-  }, [
-    busyRow,
-    compact,
-    folder,
-    getContentRevealProps,
-    hoverActionsOn,
-    i18n.language,
-    onQuickAction,
-    t,
-  ]);
+  }, [busyRow, compact, folder, getContentRevealProps, hoverActionsOn, onQuickAction, t]);
+
+  const plugins = useMemo(() => {
+    const out: Record<string, TablePlugin<Row>> = { rowBehaviour };
+    if (selectable) out.selection = selection;
+    return out;
+  }, [selectable, selection, rowBehaviour]);
 
   return (
     <div ref={host} className="mail-swipe-host" data-headless={!hasHeader}>
@@ -357,7 +266,7 @@ export function MessageList({
         data={rows}
         columns={columns}
         idKey="id"
-        plugins={selectable ? { selection, rowBehaviour } : { rowBehaviour }}
+        plugins={plugins}
         density="balanced"
         dividers="rows"
         hasHover

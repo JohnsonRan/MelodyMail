@@ -67,6 +67,18 @@
   min-width: 0;
 }
 
+.mail-row-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  flex-shrink: 0;
+}
+
+.mail-star-icon {
+  color: var(--color-icon-yellow);
+  display: inline-flex;
+}
+
 .mail-row-actions {
   position: absolute;
   inset-inline-end: 0;
