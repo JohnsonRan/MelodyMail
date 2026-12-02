@@ -231,6 +231,9 @@ export const messages = sqliteTable(
     // M8: the lowercased addr-spec of the parsed From, the key spam_senders is matched on. NULL
     // until the consumer parses the message, and for mail parsed before M8.
     fromKey: text("from_key"),
+    // Rowid of this message's row in messages_fts, so permanent deletes remove it in O(1) by
+    // primary key instead of scanning messages_fts (message_id is UNINDEXED).
+    ftsRowid: integer("fts_rowid"),
   },
   (t) => [
     uniqueIndex("messages_resend_id").on(t.resendId),
@@ -274,6 +277,15 @@ export const messages = sqliteTable(
     // M8: an address-scoped purge reads only that address's Trash or Spam rows.
     index("messages_address_trashed_at").on(t.addressId, t.trashedAt).where(sql`${t.trashed} = 1`),
     index("messages_address_spam_at").on(t.addressId, t.spamAt).where(sql`${t.spam} = 1`),
+    // Address-filtered folder lists (Inbox, Archive, Trash) avoid scanning other addresses or sorting.
+    index("messages_address_folder_received").on(
+      t.addressId,
+      t.trashed,
+      t.archived,
+      t.spam,
+      sql`${t.receivedAt} DESC`,
+      sql`${t.id} DESC`,
+    ),
     index("messages_seq").on(t.seq),
   ],
 );

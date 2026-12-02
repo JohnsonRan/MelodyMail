@@ -32,6 +32,8 @@ export type DeleteOptions = DeleteBounds & {
   };
   /** Also answer whether rows matching the bounds remain after this batch. */
   probe?: boolean;
+  /** Whether any candidate row lacks fts_rowid despite needing an FTS delete. */
+  hasLegacy?: boolean;
 };
 
 /**
@@ -49,14 +51,39 @@ export async function deletePermanently(
   const condition = deleteCondition(folder, options, true);
   const match = `id IN (SELECT value FROM json_each(?)) AND ${condition.sql}`;
   const params = [JSON.stringify(ids), ...condition.params];
+  const legacy = `${match} AND fts_rowid IS NULL AND status != 'stored' AND status != 'parse_failed' AND status != 'sending' AND status != 'failed'`;
+  const hasLegacy =
+    options.hasLegacy ??
+    (await db
+      .prepare(`SELECT 1 AS one FROM messages WHERE ${legacy} LIMIT 1`)
+      .bind(...params)
+      .first()) !== null;
   const statements = [
+    // Fast O(1) path by fts_rowid, verifying message_id so a stale rowid never deletes another
+    // message's search entry.
     db
       .prepare(
-        `DELETE FROM messages_fts WHERE message_id IN (SELECT id FROM messages WHERE ${match})`,
+        `DELETE FROM messages_fts
+          WHERE rowid IN (SELECT fts_rowid FROM messages WHERE ${match} AND fts_rowid IS NOT NULL)
+            AND message_id IN (SELECT id FROM messages WHERE ${match})`,
       )
-      .bind(...params),
-    db.prepare(`DELETE FROM messages WHERE ${match} RETURNING id, r2_key AS key`).bind(...params),
+      .bind(...params, ...params),
   ];
+  if (hasLegacy) {
+    // Atomic fallback in the same transaction for rows written by pre-0017 code (fts_rowid NULL
+    // despite having an FTS row).
+    statements.push(
+      db
+        .prepare(
+          `DELETE FROM messages_fts WHERE message_id IN (SELECT id FROM messages WHERE ${legacy})`,
+        )
+        .bind(...params),
+    );
+  }
+  const deleteIndex = statements.length;
+  statements.push(
+    db.prepare(`DELETE FROM messages WHERE ${match} RETURNING id, r2_key AS key`).bind(...params),
+  );
   const { audit, probe } = options;
   if (audit) {
     // changes() is the row count of the DELETE just before it in the batch.
@@ -81,7 +108,7 @@ export async function deletePermanently(
     );
   }
   const results = await db.batch(statements);
-  const rows = (results[1]?.results ?? []) as { id: string; key: string }[];
+  const rows = (results[deleteIndex]?.results ?? []) as { id: string; key: string }[];
   const more = probe ? (results.at(-1)?.results[0] as { more: number } | undefined) : undefined;
   if (rows.length > 0) {
     try {
@@ -113,14 +140,20 @@ async function expireFolder(env: Env, folder: DeletableFolder, now: number): Pro
           select,
         ]
       : [select];
-  const results = await db.batch<{ id: string }>(statements);
-  const ids = (results.at(-1)?.results ?? []).map((r) => r.id);
-  if (ids.length === 0) return 0;
+  const results = await db.batch<{ id: string; legacy: number }>(statements);
+  const candidates = results.at(-1)?.results ?? [];
+  if (candidates.length === 0) return 0;
   const event = EXPIRED[folder];
-  const { deleted } = await deletePermanently(env, folder, ids, {
-    ...bounds,
-    audit: { event, now },
-  });
+  const { deleted } = await deletePermanently(
+    env,
+    folder,
+    candidates.map((r) => r.id),
+    {
+      ...bounds,
+      hasLegacy: candidates.some((r) => r.legacy === 1),
+      audit: { event, now },
+    },
+  );
   if (deleted.length > 0) log("info", event, { count: deleted.length });
   return deleted.length;
 }
@@ -140,12 +173,13 @@ export async function purgeFolder(
 ): Promise<{ deleted: string[]; hasMore: boolean }> {
   const { results } = await deleteCandidates(env.DB, folder, bounds, PURGE_MAX).all<{
     id: string;
+    legacy: number;
   }>();
   if (results.length === 0) return { deleted: [], hasMore: false };
   return deletePermanently(
     env,
     folder,
     results.map((r) => r.id),
-    { ...bounds, audit, probe: true },
+    { ...bounds, hasLegacy: results.some((r) => r.legacy === 1), audit, probe: true },
   );
 }

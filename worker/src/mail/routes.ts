@@ -85,16 +85,18 @@ async function page(
   params: (string | number)[],
   cursor: Cursor | undefined,
   limit: number,
+  { cte = "", from = "messages", alias = "" }: { cte?: string; from?: string; alias?: string } = {},
 ) {
+  const col = (name: string) => (alias ? `${alias}.${name}` : name);
   const clauses = [...where];
   const binds = [...params];
   if (cursor) {
-    clauses.push("(received_at < ? OR (received_at = ? AND id < ?))");
+    clauses.push(`(${col("received_at")} < ? OR (${col("received_at")} = ? AND ${col("id")} < ?))`);
     binds.push(cursor.receivedAt, cursor.receivedAt, cursor.id);
   }
   const { results } = await c.env.DB.prepare(
-    `SELECT ${LIST_COLUMNS} FROM messages WHERE ${clauses.join(" AND ")}
-     ORDER BY received_at DESC, id DESC LIMIT ?`,
+    `${cte}SELECT ${LIST_COLUMNS} FROM ${from} WHERE ${clauses.join(" AND ")}
+     ORDER BY ${col("received_at")} DESC, ${col("id")} DESC LIMIT ?`,
   )
     .bind(...binds, limit + 1)
     .all<ListRow>();
@@ -208,21 +210,18 @@ async function deleteMessage(c: IdCtx) {
 }
 
 // Search leaves Trash and Spam out, like the folder lists outside them, and pages newest first.
+// Driving from the materialized FTS hits with CROSS JOIN looks up matched rows by primary key
+// instead of scanning every non-spam row of messages via messages_spam_received.
 export async function searchMessages(c: Ctx) {
   const q = c.req.query("q") ?? "";
   const cursor = parseCursor(c.req.query("cursor"));
   const filter = q.length <= QUERY_MAX ? searchFilter(q) : null;
   if (!filter || cursor === null) return fail(c, 400, "bad_request");
-  return page(
-    c,
-    [
-      "trashed = 0 AND spam = 0",
-      `id IN (SELECT message_id FROM messages_fts WHERE ${filter.where})`,
-    ],
-    filter.params,
-    cursor,
-    PAGE_MAX,
-  );
+  return page(c, ["m.trashed = 0", "m.spam = 0"], filter.params, cursor, PAGE_MAX, {
+    cte: `WITH hits AS MATERIALIZED (SELECT DISTINCT message_id FROM messages_fts WHERE ${filter.where}) `,
+    from: "hits CROSS JOIN messages m ON m.id = hits.message_id",
+    alias: "m",
+  });
 }
 
 /** Unread counts per folder, and per address for the inbox; both read messages_unread only. */

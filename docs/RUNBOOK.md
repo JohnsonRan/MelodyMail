@@ -270,11 +270,11 @@ curl https://mail.example.com/api/health
 - `migrate:prod` reports that nothing is to be done when there is no new migration.
 - Open pages show "A new version is available" with a Reload action.
 - Run `migrate:prod` before `deploy:prod`, always. M8 (migration 0016) depends on it: the M8
-  Worker reads the new columns, `counters` and the `messages_seq_insert` trigger. 0016 numbers every
-  stored message once and rebuilds three indexes of `messages`, so it takes longer than the earlier
-  migrations on a large mailbox. Between the two commands the M7 Worker keeps running; mail it
-  stores gets its `seq` from the trigger, and an export it is writing is started again by the M8
-  Worker ("Backups").
+  Worker reads the new columns, `counters` and the `messages_seq_insert` trigger. Migration 0017
+  adds `messages.fts_rowid` and `messages_address_folder_received` and backfills `fts_rowid` once
+  from `messages_fts`; any row written by older code between `migrate:prod` and `deploy:prod` is
+  still cleaned up atomically on permanent delete. If Time Travel ever restores to a bookmark
+  before 0017, run `bun run migrate:prod` before rolling forward onto post-0017 code.
 
 ## Roll back
 
@@ -450,7 +450,7 @@ grep database_id .wrangler-production.jsonc
 bun run migrate:prod
 ```
 
-   `migrate:prod` must list all 17 migrations (`0000_auth.sql` to `0016_mailbox_ux.sql` at M8) as
+   `migrate:prod` must list all 18 migrations (`0000_auth.sql` to `0017_fts_rowid.sql`) as
    unapplied. If it reports nothing to apply, stop: the config points at a database already in
    use. `main` always holds the export's migration or a later one, so the import fits the schema.
 
@@ -459,6 +459,14 @@ bun run migrate:prod
 
 ```sh
 bun run wrangler d1 execute melodymail --remote --file ~/melodymail-restore/restore.sql --config .wrangler-production.jsonc
+```
+
+   For a post-0017 export, `restore.sql` recomputes `messages.fts_rowid` from the restored
+   `messages_fts` rows automatically. When restoring a pre-0017 export onto a database already
+   migrated to 0017, backfill `fts_rowid` right after the import so permanent deletes stay O(1):
+
+```sh
+bun run wrangler d1 execute melodymail --remote --config .wrangler-production.jsonc --command "UPDATE messages SET fts_rowid = messages_fts.rowid FROM messages_fts WHERE messages_fts.message_id = messages.id AND messages.fts_rowid IS NULL"
 ```
 
 6. Verify the import: row counts against the manifest, an empty `PRAGMA foreign_key_check`, no

@@ -167,8 +167,9 @@ export function deleteCandidates(
   const where = deleteCondition(folder, bounds);
   return db
     .prepare(
-      `SELECT id FROM ${deleteSource(folder, bounds)} WHERE ${where.sql}
-       ORDER BY ${DELETABLE[folder].clock} LIMIT ?`,
+      `SELECT id, (fts_rowid IS NULL AND status != 'stored' AND status != 'parse_failed' AND status != 'sending' AND status != 'failed') AS legacy
+         FROM ${deleteSource(folder, bounds)} WHERE ${where.sql}
+        ORDER BY ${DELETABLE[folder].clock} LIMIT ?`,
     )
     .bind(...where.params, limit);
 }

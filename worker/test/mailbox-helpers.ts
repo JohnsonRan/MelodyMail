@@ -63,11 +63,14 @@ export async function seedMessage(seed: Seed): Promise<void> {
     )
     .run();
   if (seed.body !== undefined) {
-    await env.DB.prepare(
-      "INSERT INTO messages_fts (message_id, subject, sender, body) VALUES (?, ?, ?, ?)",
-    )
-      .bind(seed.id, seed.subject ?? "", seed.from ?? "", seed.body)
-      .run();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO messages_fts (message_id, subject, sender, body) VALUES (?, ?, ?, ?)",
+      ).bind(seed.id, seed.subject ?? "", seed.from ?? "", seed.body),
+      env.DB.prepare("UPDATE messages SET fts_rowid = last_insert_rowid() WHERE id = ?").bind(
+        seed.id,
+      ),
+    ]);
   }
 }
 
