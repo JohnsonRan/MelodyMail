@@ -144,6 +144,8 @@ export const DARK_READING_STYLE =
 // Reflow narrow mail without replacing the native table grid or changing sender width rules.
 // The viewport cap works around WebKit ignoring percentage max-width on fixed-width tables.
 // It leaves 2em for body padding and another 2em of headroom for enclosing cells.
+// A table cell is as wide as its content, so a percentage max-width cannot narrow an element
+// that sets its own width inside one (a 560 px button); a viewport cap can, with 4rem to spare.
 const MAIL_FRAME_STYLE =
   "<style>" +
   "img:not([src]):not([srcset]){width:auto!important;height:auto!important}" +
@@ -156,6 +158,7 @@ const MAIL_FRAME_STYLE =
   ':is(#_#_,[nowrap],[style*="nowrap" i]){white-space:normal!important}' +
   ":is(#_#_,pre){white-space:pre-wrap!important}" +
   ":is(#_#_,img,video,svg){max-width:min(100%,calc(100vw - 2em))!important;height:auto!important}" +
+  ':is(#_#_,:is(td,th) :is([width],[style^="width" i],[style*=";width" i],[style*=" width" i]):not(table,td,th,col,colgroup,img,svg,video)){max-width:calc(100vw - 4rem)!important}' +
   "@supports (-webkit-hyphens:none){" +
   ":is(#_#_,table){max-width:calc(100vw - 2em)!important}" +
   ":is(#_#_,table table){max-width:calc(100vw - 4em)!important}" +

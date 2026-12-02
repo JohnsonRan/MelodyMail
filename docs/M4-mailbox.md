@@ -79,8 +79,14 @@ Migration 0007 adds the index the folder queries need, for example
    - In frames up to 640 px wide, the reader wraps preformatted text and relaxes fixed cell and
      column widths. Tables keep one grid for headers, rows, footers and captions. The stylesheet
      caps wide tables without rewriting sender markup or styles. WebKit uses viewport-based
-     limits that leave room for body and cell padding. Content that still exceeds the frame can
-     scroll inside it. Wider frames keep sender table widths and `<pre>` formatting.
+     limits that leave room for body and cell padding. Inside a table cell, an element that sets
+     its own width, such as a 560 px button, gets a viewport-based limit in every engine; a
+     percentage limit cannot narrow a cell that grows to fit its content. The stylesheet looks
+     for a `width` attribute, or for the text `width` at the start of an inline style or after
+     `;` or a space. This is a text match, so a value such as `transition-property: width` also
+     counts. Tables, cells, columns, `<img>`, `<svg>` and
+     `<video>` keep their own rules above. Content that still exceeds the frame can scroll inside it. Wider frames
+     keep sender table widths and `<pre>` formatting.
 4. **Attachments** are always downloaded and never opened in the app's origin:
    - create the Blob with type `application/octet-stream`;
    - download through an `<a download="<sanitized filename>">`;

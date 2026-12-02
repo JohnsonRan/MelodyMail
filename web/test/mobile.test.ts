@@ -27,7 +27,8 @@ const NEWSLETTER = [
 ].join("\r\n");
 
 // Fixed-width corporate HTML email combining sender <style> overrides, a blocked image column,
-// fixed <colgroup>, `nowrap` cell, and a wide margined block that clipped on phone screens.
+// fixed <colgroup>, `nowrap` cell, a fixed-width inline-block button in a table cell, and a wide
+// margined block that clipped on phone screens.
 const CORPORATE_MAIL = [
   "From: Delivery Notice <delivery@example.jp>",
   "To: shop@example.com",
@@ -62,6 +63,7 @@ const CORPORATE_MAIL = [
   '  <table id="shipping" width="600" style="width:600px"><thead><tr><th>Item</th><th id="ship-h2">Cost</th></tr></thead><tbody><tr><td>Express shipping to destination</td><td id="ship-c2">$12.00</td></tr></tbody><tfoot><tr><td>Total</td><td id="ship-f2">$12.00</td></tr></tfoot></table>',
   '  <table id="invoice" width="100%"><thead><tr><th>Item</th><th id="inv-h2" align="right">Cost</th></tr></thead><tbody><tr><td>Widget</td><td id="inv-c2" align="right">$12</td></tr></tbody><tfoot><tr><td>Total</td><td id="inv-f2" align="right">$12</td></tr></tfoot></table>',
   '  <table id="captioned" width="100%" style="caption-side:bottom"><caption id="cap">Invoice footer caption text</caption><tbody><tr><td>Subtotal</td><td id="cap-c2" align="right">$12</td></tr></tbody></table>',
+  '  <table align="center"><tr><td width="560" align="center"><div><a id="button" href="https://example.jp/parcel" style="display:inline-block;line-height:60px;text-align:center;width:560px">配達状況を確認する</a></div></td></tr></table>',
   `<div style="clear:both;width:100%;margin:0 24px"><p>ご注意</p><pre id="code">${"x".repeat(60)}</pre></div>`,
   "</td></tr></table>",
   '<div id="css-compact-wrapper" style="container:card/inline-size"><table id="css-compact"><tr><td>Conditional badge</td></tr></table></div>',
@@ -466,6 +468,8 @@ describe("phone end to end", () => {
         capBelowBody: cap.top >= box("#captioned > tbody").bottom - 1,
         capWidthGap: capTable.width - cap.width,
         capRightGap: capTable.right - box("#cap-c2").right,
+        buttonRight: box("#button").right,
+        buttonWidth: box("#button").width,
         textSizeAdjust,
       };
     });
@@ -496,6 +500,9 @@ describe("phone end to end", () => {
     expect(phone.capBelowBody).toBe(true);
     expect(phone.capWidthGap).toBeLessThanOrEqual(2);
     expect(phone.capRightGap).toBeLessThan(16);
+    // The 560 px inline-block button in a table cell narrows instead of widening the table.
+    expect(phone.buttonRight).toBeLessThanOrEqual(phone.client + 0.5);
+    expect(phone.buttonWidth).toBeGreaterThan(phone.client * 0.75);
     expect(phone.textSizeAdjust).toBe("100%");
 
     // On a desktop reading pane (> 640 px), fixed table widths (even nested), selector matching
@@ -528,6 +535,9 @@ describe("phone end to end", () => {
           compactBg: getComputedStyle(compactCell).backgroundColor,
           attrOnlyBg: getComputedStyle(attrOnlyCell).backgroundColor,
           preWhiteSpace: getComputedStyle(codeEl).whiteSpace,
+          buttonWidth: Math.round(
+            document.querySelector("#button")?.getBoundingClientRect().width ?? 0,
+          ),
         };
       });
       expect(wide.frameWidth).toBeGreaterThan(640);
@@ -537,6 +547,7 @@ describe("phone end to end", () => {
       expect(wide.compactBg).toBe("rgb(0, 128, 0)");
       expect(wide.attrOnlyBg).toBe("rgb(0, 0, 255)");
       expect(wide.preWhiteSpace).toBe("pre");
+      expect(wide.buttonWidth).toBe(560);
     } finally {
       await desktop.page.close();
     }

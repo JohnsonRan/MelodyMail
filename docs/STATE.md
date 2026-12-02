@@ -4895,3 +4895,52 @@ shell and its versioned entry asset answered 200, and `sw.js` answered 200.
 Not verified: real mail receipt, forwarding, rules, Resend webhook delivery, signed attachment
 links, notification delivery, the reader fix on a physical iPhone, and production `cpuTime`.
 The browser suites run on Chromium only; WebKit results here come from Playwright, not iOS.
+
+## Fixed-width elements in table cells (branch `reader-fixed-width-in-cells`, 2026-12-02)
+
+After the PR #16 deploy the owner reported the carrier notice still cut off on an iPhone. With the
+owner's go, the raw message was read once from production R2 (read-only) and kept outside the
+repository. Its two buttons are `<a style="display:inline-block;width:560px">` inside
+single-cell tables. A percentage `max-width` does not limit an element's min-content width inside
+an auto-layout table cell, and neither does `min(100%, …)`, so each enclosing table grew to about
+570 px. The deployed CSS measured 594 px of content in a 368 px WebKit frame and 591 px in
+Chromium; the info card sat in the middle of that width, as in the owner's screenshot. The
+`ae4a6aa` CSS reproduced the screenshot's three equal columns exactly.
+
+Inside `td` and `th`, non-table, non-replaced elements that set their own width get
+`max-width:calc(100vw - 4rem)` in the narrow-frame media query, in every engine. The selector is a
+text match: a `width` attribute, or `width` at the start of the inline style or after `;` or a
+space, so a value such as `transition-property: width` also matches and only trades the
+percentage cap for the viewport cap. Other elements keep the percentage cap, which also follows a
+narrower parent block.
+
+Verified with the real message in the built app in Playwright WebKit and Chromium at viewports of
+402, 360 and 320 px: the page did not scroll sideways, the frame's scroll width equalled its width,
+and no element crossed the frame's right edge. The corporate fixture gained the same button
+shape; its test failed without the fix (scroll width 596 px for a 368 px frame) and passed with
+it in Chromium, and in WebKit through a temporary local switch of the test browser (the
+`text-size-adjust` check skipped there, as WebKit on Windows reports no value). Real iOS Safari
+was not verified.
+
+Deferred: in WebKit, nested tables use `calc(100vw - 4em)`, measured in the table's own font size.
+The carrier notice's 22 px tables stop about 50 px short of the frame's right edge, which leaves
+a gap but no overflow. Found while checking the real message; the fix would change behaviour
+that PR #16 verified.
+
+Deferred: an inline `width` declaration that follows a newline or a tab (`display:inline-block;`
+then `width:560px` on the next line) matches none of the attribute selectors, so that element
+keeps the percentage cap and can still widen its table. Source: cross-family review of this
+change (Low). It loses no mail and exposes nothing, so it waits; two more selectors
+(`"\a width"`, `"\9 width"`) would cover it.
+
+Review: three rounds by `cliproxyapi/gpt-6.2-sol` through pi, read-only, each PASS. Rounds 2 and 3
+ran with a session record, and all 11 assistant messages in it name `gpt-6.2-sol`; round 1 ran
+without one, so its served model was not read. Each round raised one Low finding about the docs:
+the newline case above (deferred), the image and table exclusions (now stated in
+`docs/M4-mailbox.md`), and the selector being a text match (now stated in both documents).
+
+`bun run test:browser` passed 88 tests. Three alternating runs including the build took 50.8,
+45.3 and 52.7 s on this branch and 46.9, 50.2 and 48.6 s on `main` (`b8cf1ed`, a separate
+worktree), with host CPU load sampled at 4–11% before the series and one pi review running
+during part of it. Both sides are over the 42 s limit; no limit was changed.
+`bun run check` passed in 16.6 s.
