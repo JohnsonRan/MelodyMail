@@ -51,6 +51,8 @@ export default defineConfig({
           include: [
             "@simplewebauthn/server",
             "@simplewebauthn/server/helpers",
+            "@mmmike/web-push",
+            "postal-mime",
             "resend",
             "standardwebhooks",
           ],
