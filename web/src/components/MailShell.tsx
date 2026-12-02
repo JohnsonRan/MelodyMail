@@ -20,9 +20,9 @@ import { useTranslation } from "react-i18next";
 import { NARROW } from "../breakpoints";
 import { MailboxProvider, useMailbox } from "../mailbox/MailboxContext";
 import { useNetwork } from "../network";
-import { PreferenceMenus } from "../preferences";
 import { AppLogo } from "./AppLogo";
 import { AtSymbolIcon, AtSymbolSolid, FOLDER_NAV, SETTINGS_NAV } from "./navItems";
+import { PreferenceMenus } from "./PreferenceMenus";
 import { SystemBanners } from "./SystemBanners";
 
 export { SETTINGS_NAV };
@@ -50,8 +50,6 @@ function Unread({
   );
 }
 
-const SEARCH_WRAP = { width: "100%", maxWidth: 480 } as const;
-
 /** The search field in the app bar; `/` focuses it (see useMailShortcuts). */
 function SearchField() {
   const { t } = useTranslation();
@@ -66,7 +64,7 @@ function SearchField() {
     if (q) void navigate({ to: "/search", search: { q } });
   };
   return (
-    <VStack style={SEARCH_WRAP}>
+    <VStack className="app-search-wrap">
       <TextInput
         type="search"
         label={t("mail.search")}

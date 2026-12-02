@@ -8,6 +8,25 @@ body {
   background: var(--color-background-body);
 }
 
+.app-logo {
+  display: block;
+}
+
+.app-logo[data-size="md"] {
+  width: var(--size-element-md);
+  height: var(--size-element-md);
+}
+
+.app-logo[data-size="lg"] {
+  width: var(--size-element-lg);
+  height: var(--size-element-lg);
+}
+
+.app-search-wrap {
+  width: 100%;
+  max-width: 480px;
+}
+
 /* Balance short headings so folder titles and email subjects break evenly. */
 h1,
 h2,

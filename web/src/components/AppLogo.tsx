@@ -4,6 +4,5 @@
  * the app name always stands next to it.
  */
 export function AppLogo({ size }: { size: "md" | "lg" }) {
-  const side = `var(--size-element-${size})`;
-  return <img src="/logo.svg" alt="" style={{ width: side, height: side, display: "block" }} />;
+  return <img src="/logo.svg" alt="" className="app-logo" data-size={size} />;
 }
