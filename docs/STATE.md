@@ -4944,3 +4944,18 @@ the newline case above (deferred), the image and table exclusions (now stated in
 worktree), with host CPU load sampled at 4–11% before the series and one pi review running
 during part of it. Both sides are over the 42 s limit; no limit was changed.
 `bun run check` passed in 16.6 s.
+
+### Merge and deployment (2026-12-02)
+
+PR #17 merged into `main` as `d194f00` after its five checks passed (browser, folders,
+merge-gate, send, settings), with the fix as `15d2c10`. On `main`, `bun run check` passed in
+15.6 s. Time Travel bookmark `000005ec-00000000-00005135-697c8c606c94080faf5b7c5c386e6f0b` was
+recorded. `migrate:prod` reported no migrations to apply, and `deploy:prod` uploaded version
+`a1d5e1a6-5321-44cf-9072-79a9ad036e99`.
+
+After deployment `https://mail.ihtw.moe/api/health` answered 200 with `{"ok":true}`, and the app
+shell and `sw.js` answered 200. Production served `assets/sentCopy-BnjYrJsP.js`, the chunk that
+holds the frame stylesheet, byte for byte as built locally, new rule included.
+
+Not verified: the reader on a physical iPhone. Installed apps keep the previous version until the
+owner chooses Reload in the update prompt or restarts the app.
