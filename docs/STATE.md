@@ -4853,3 +4853,29 @@ Final run at `f715261` (dev workstation, Ryzen 9 9950X3D, Bun 1.4.4): `bun run c
   filed move when all four re-reads fail while the list refresh succeeds; it needs two tabs, a
   failing detail route and a Not spam within the 7 s retry window, and the next refresh corrects
   it. Code review stopped here.
+
+## Narrow HTML mail reader (PR #16)
+
+At `ae4a6aa`, a 402 px WebKit frame measured 672 px of scrollable content for a fixed-width
+corporate notice and 652 px for a newsletter. A blocked image in the notice still reserved space.
+
+The reader keeps one table grid and caps widths in the existing narrow-frame media query.
+WebKit uses a viewport-length cap because it can ignore a percentage cap on fixed tables. Layouts
+that still exceed the frame can scroll inside it. The fix does not reparse or rewrite sender
+markup. DOMPurify, the CSP, sandbox permissions and the fixed frame height are unchanged.
+
+Verified in Playwright Chromium and WebKit with both fixtures at frame widths of 320, 368, 402
+and 640 px. At 402 px each fixture's scroll width equals the frame width. Removing the WebKit cap
+brings back the overflow. Removing the nested cap alone raises the notice's scroll width to
+424 px. Separate probes covered placeholder collapse, cell sizing, `<pre>` wrapping, image ratio
+and the Chromium text-size-adjust setting. The browser tier runs Chromium only; real iOS Safari
+was not verified.
+
+`bun run check` exited 0 in 17.8 s. The Chromium browser suite passed 88 checks in 46.18 s without
+rebuilding, above its 42 s limit. An isolated checkout of `ae4a6aa` also took 42.58 s for its 86
+checks, before its build time is counted, with host CPU load sampled at 28% before the run. No
+limit was changed.
+
+Deferred: the companion CSS generator considered in reader review rounds 7–8. It copied sender
+widths and selectors to a second stylesheet. Reconstructing the cascade added complexity and
+required parsing the message again in the parent page. Static limits leave those rules intact.

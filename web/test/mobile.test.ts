@@ -19,10 +19,56 @@ const NEWSLETTER = [
   "",
   '<table width="640" style="width:640px" cellpadding="12"><tr><td>',
   '<p id="wide">Weekly digest</p>',
-  '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="600" height="200" style="width:600px;height:200px">',
+  '<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAYAAAAb4BS0AAAAD0lEQVR4AWI6du3pfxgGAAAA///xpfozAAAABklEQVQDAENQCoPdIYgdAAAAAElFTkSuQmCC" width="600" height="200" style="width:600px;height:200px">',
   '<table width="100%"><tr><td width="300" style="width:300px">Left</td><td width="300" style="width:300px">Right</td></tr></table>',
   `<pre>${"x".repeat(120)}</pre>`,
   "</td></tr></table>",
+  "",
+].join("\r\n");
+
+// Fixed-width corporate HTML email combining sender <style> overrides, a blocked image column,
+// fixed <colgroup>, `nowrap` cell, and a wide margined block that clipped on phone screens.
+const CORPORATE_MAIL = [
+  "From: Delivery Notice <delivery@example.jp>",
+  "To: shop@example.com",
+  "Subject: Delivery notice",
+  "Message-ID: <corporate@example.jp>",
+  "Content-Type: text/html; charset=utf-8",
+  "",
+  "<style>",
+  "  body { width: 640px !important; min-width: 640px !important; margin: 0; background: #eee; }",
+  "  table.outer { width: 640px !important; background: #eee; }",
+  "  table.card { width: 600px !important; background: #fff; }",
+  "  td.icon { width: 160px !important; }",
+  "  td.info { width: 440px !important; }",
+  "  table:not([style]) td { background: rgb(0, 0, 255); }",
+  '  table[style*="width: 120px"] td { background: rgb(0, 128, 0); }',
+  "  #css-compact { width: 600px; }",
+  "  @container card (max-width: 450px) { #css-compact { width: 120px; } }",
+  "  .desktop-only { display: none; }",
+  '  .gen::after { content: ".card{width:120px;}"; }',
+  "  pre { white-space: pre; }",
+  "</style>",
+  '<table class="outer" width="640" cellpadding="12"><tr><td>',
+  '  <table class="card" width="600" cellpadding="12"><tr>',
+  '    <td class="icon" width="160"><img src="https://tracker.invalid/icon.png" width="140" height="140" style="width:140px;height:140px" alt=""></td>',
+  '    <td class="info" width="440"><p id="delivery">お届け予定：13日(木) 時間帯希望なし ※荷量の増加や天候不良などにより、お届け予定日より遅延する場合があります。</p></td>',
+  "  </tr></table>",
+  '  <table width="600" style="width:600px"><colgroup><col width="200"><col width="400"></colgroup><tr><td></td><td nowrap>詳細は配達状況一覧をご確認ください。</td></tr></table>',
+  '  <table id="compact" align="left" width="120" style="width: 120px"><tr><td id="compact-cell">Badge</td></tr></table><span id="beside">Label</span>',
+  '  <table id="attr-only" width="120"><tr><td id="attr-only-cell">Attr</td></tr></table>',
+  '  <table id="hidden-table" class="desktop-only" width="600"><tr><td>Hidden</td></tr></table>',
+  '  <div id="gen" class="gen"></div>',
+  '  <table id="shipping" width="600" style="width:600px"><thead><tr><th>Item</th><th id="ship-h2">Cost</th></tr></thead><tbody><tr><td>Express shipping to destination</td><td id="ship-c2">$12.00</td></tr></tbody><tfoot><tr><td>Total</td><td id="ship-f2">$12.00</td></tr></tfoot></table>',
+  '  <table id="invoice" width="100%"><thead><tr><th>Item</th><th id="inv-h2" align="right">Cost</th></tr></thead><tbody><tr><td>Widget</td><td id="inv-c2" align="right">$12</td></tr></tbody><tfoot><tr><td>Total</td><td id="inv-f2" align="right">$12</td></tr></tfoot></table>',
+  '  <table id="captioned" width="100%" style="caption-side:bottom"><caption id="cap">Invoice footer caption text</caption><tbody><tr><td>Subtotal</td><td id="cap-c2" align="right">$12</td></tr></tbody></table>',
+  `<div style="clear:both;width:100%;margin:0 24px"><p>ご注意</p><pre id="code">${"x".repeat(60)}</pre></div>`,
+  "</td></tr></table>",
+  '<div id="css-compact-wrapper" style="container:card/inline-size"><table id="css-compact"><tr><td>Conditional badge</td></tr></table></div>',
+  '<div style="width:400px">',
+  '  <table id="nested-attr" width="600"><tr><td>Attr 600</td></tr></table>',
+  '  <table id="nested-inline" style="width:600px"><tr><td>Inline 600</td></tr></table>',
+  "</div>",
   "",
 ].join("\r\n");
 
@@ -52,6 +98,10 @@ beforeAll(async () => {
     }),
   );
   app.store.set("wide", message("wide", NEWSLETTER, "Wide newsletter", Date.now() + 2000));
+  app.store.set(
+    "corporate",
+    message("corporate", CORPORATE_MAIL, "Delivery notice", Date.now() + 3000),
+  );
   s = await openSession(app.origin, "/", { touch: PHONE });
   // Settings > Addresses with a long address; the stand-in knows only shop@example.com.
   const settings: Record<string, unknown> = {
@@ -338,17 +388,158 @@ describe("phone end to end", () => {
     expect(await iframe.getAttribute("sandbox")).toBe(
       "allow-popups allow-popups-to-escape-sandbox",
     );
-    const widths = await frame
-      .locator("html")
-      .evaluate((html) => ({ scroll: html.scrollWidth, client: html.clientWidth }));
+    const widths = await frame.locator("html").evaluate((html) => ({
+      scroll: html.scrollWidth,
+      client: html.clientWidth,
+      innerTable: document.querySelector("table table")?.getBoundingClientRect().width ?? 0,
+    }));
     expect(widths.client).toBeLessThan(PHONE.width);
     expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+    // An already-responsive multi-column table keeps its width instead of shrinking to its text.
+    expect(widths.innerTable).toBeGreaterThan(widths.client * 0.8);
     // The narrowed picture keeps its 3:1 shape.
     const picture = await frame.locator("img").evaluate((img) => {
       const r = img.getBoundingClientRect();
       return r.width / r.height;
     });
     expect(picture).toBeCloseTo(3, 1);
+  });
+
+  test("reflows fixed corporate styles, collapses blocked image columns, and keeps desktop layout", async () => {
+    await go("/?m=corporate", "iframe");
+    const frame = s.page.frameLocator("iframe");
+    await frame.locator("#delivery").waitFor();
+    const iframe = s.page.locator("iframe");
+    expect(await iframe.getAttribute("sandbox")).toBe(
+      "allow-popups allow-popups-to-escape-sandbox",
+    );
+    const phone = await frame.locator("html").evaluate((html) => {
+      const scroll = Math.max(html.scrollWidth, document.body.scrollWidth);
+      const client = html.clientWidth;
+      const element = (selector: string) => {
+        const el = document.querySelector(selector);
+        if (!el) throw new Error(`missing fixture element: ${selector}`);
+        return el;
+      };
+      const box = (selector: string) => element(selector).getBoundingClientRect();
+      const style = (selector: string) => getComputedStyle(element(selector));
+      const compact = box("#compact");
+      const shipTable = box("#shipping");
+      const shipH2 = box("#ship-h2");
+      const shipC2 = box("#ship-c2");
+      const shipF2 = box("#ship-f2");
+      const invTable = box("#invoice");
+      const invH2 = box("#inv-h2");
+      const invC2 = box("#inv-c2");
+      const invF2 = box("#inv-f2");
+      const capTable = box("#captioned");
+      const cap = box("#cap");
+      const htmlStyle = getComputedStyle(html);
+      const textSizeAdjust =
+        htmlStyle.getPropertyValue("text-size-adjust") ||
+        htmlStyle.getPropertyValue("-webkit-text-size-adjust");
+      return {
+        scroll,
+        client,
+        infoWidth: box("td.info").width,
+        textRight: box("#delivery").right,
+        compactWidth: Math.round(compact.width),
+        compactBg: style("#compact-cell").backgroundColor,
+        conditionalWidth: Math.round(box("#css-compact").width),
+        conditionalInset: box("#css-compact").left - box("#css-compact-wrapper").left,
+        attrOnlyWidth: Math.round(box("#attr-only").width),
+        attrOnlyBg: style("#attr-only-cell").backgroundColor,
+        hiddenDisplay: style("#hidden-table").display,
+        genAfter: getComputedStyle(element("#gen"), "::after").content,
+        besideSameRow: Math.round(box("#beside").top) < Math.round(compact.bottom),
+        preWhiteSpace: style("#code").whiteSpace,
+        blockedDisplay: style("td.icon img").display,
+        shipWidth: shipTable.width,
+        shipHeaderBodyDelta: Math.abs(shipH2.left - shipC2.left),
+        shipHeaderFooterDelta: Math.abs(shipH2.left - shipF2.left),
+        shipRight: Math.max(shipH2.right, shipC2.right, shipF2.right),
+        shipRightGap: shipTable.right - shipC2.right,
+        invWidth: invTable.width,
+        invHeaderBodyDelta: Math.abs(invH2.left - invC2.left),
+        invHeaderFooterDelta: Math.abs(invH2.left - invF2.left),
+        invRightGap: invTable.right - invC2.right,
+        capBelowBody: cap.top >= box("#captioned > tbody").bottom - 1,
+        capWidthGap: capTable.width - cap.width,
+        capRightGap: capTable.right - box("#cap-c2").right,
+        textSizeAdjust,
+      };
+    });
+    expect(phone.client).toBeLessThan(PHONE.width);
+    expect(phone.scroll).toBeLessThanOrEqual(phone.client);
+    expect(phone.textRight).toBeLessThanOrEqual(phone.client + 0.5);
+    expect(phone.infoWidth).toBeGreaterThan(phone.client * 0.65);
+    expect(phone.compactWidth).toBe(120);
+    expect(phone.compactBg).toBe("rgb(0, 128, 0)");
+    expect(phone.conditionalWidth).toBe(120);
+    expect(phone.conditionalInset).toBe(0);
+    expect(phone.attrOnlyWidth).toBe(120);
+    expect(phone.attrOnlyBg).toBe("rgb(0, 0, 255)");
+    expect(phone.hiddenDisplay).toBe("none");
+    expect(phone.genAfter).toBe('".card{width:120px;}"');
+    expect(phone.besideSameRow).toBe(true);
+    expect(phone.preWhiteSpace).toBe("pre-wrap");
+    expect(phone.blockedDisplay).toBe("none");
+    expect(phone.shipWidth).toBeGreaterThan(phone.client * 0.75);
+    expect(phone.shipHeaderBodyDelta).toBeLessThan(1);
+    expect(phone.shipHeaderFooterDelta).toBeLessThan(1);
+    expect(phone.shipRight).toBeLessThanOrEqual(phone.client + 0.5);
+    expect(phone.shipRightGap).toBeLessThan(16);
+    expect(phone.invWidth).toBeGreaterThan(phone.client * 0.75);
+    expect(phone.invHeaderBodyDelta).toBeLessThan(1);
+    expect(phone.invHeaderFooterDelta).toBeLessThan(1);
+    expect(phone.invRightGap).toBeLessThan(16);
+    expect(phone.capBelowBody).toBe(true);
+    expect(phone.capWidthGap).toBeLessThanOrEqual(2);
+    expect(phone.capRightGap).toBeLessThan(16);
+    expect(phone.textSizeAdjust).toBe("100%");
+
+    // On a desktop reading pane (> 640 px), fixed table widths (even nested), selector matching
+    // on raw `style` / absent `style`, and sender <pre> rules all stay intact.
+    const desktop = await openSession(app.origin, "/?m=corporate", {
+      isolated: true,
+      prepare: async (p) => {
+        await p.setViewportSize({ width: 1600, height: 900 });
+      },
+    });
+    try {
+      const desktopFrame = desktop.page.frameLocator("iframe");
+      await desktopFrame.locator("#delivery").waitFor();
+      const wide = await desktopFrame.locator("html").evaluate((html) => {
+        const codeEl = document.querySelector("#code");
+        const compactCell = document.querySelector("#compact-cell");
+        const attrOnlyCell = document.querySelector("#attr-only-cell");
+        if (!codeEl || !compactCell || !attrOnlyCell) throw new Error("missing desktop elements");
+        return {
+          frameWidth: html.clientWidth,
+          outerWidth: Math.round(
+            document.querySelector("table.outer")?.getBoundingClientRect().width ?? 0,
+          ),
+          nestedAttrWidth: Math.round(
+            document.querySelector("#nested-attr")?.getBoundingClientRect().width ?? 0,
+          ),
+          nestedInlineWidth: Math.round(
+            document.querySelector("#nested-inline")?.getBoundingClientRect().width ?? 0,
+          ),
+          compactBg: getComputedStyle(compactCell).backgroundColor,
+          attrOnlyBg: getComputedStyle(attrOnlyCell).backgroundColor,
+          preWhiteSpace: getComputedStyle(codeEl).whiteSpace,
+        };
+      });
+      expect(wide.frameWidth).toBeGreaterThan(640);
+      expect(wide.outerWidth).toBe(640);
+      expect(wide.nestedAttrWidth).toBe(600);
+      expect(wide.nestedInlineWidth).toBe(600);
+      expect(wide.compactBg).toBe("rgb(0, 128, 0)");
+      expect(wide.attrOnlyBg).toBe("rgb(0, 0, 255)");
+      expect(wide.preWhiteSpace).toBe("pre");
+    } finally {
+      await desktop.page.close();
+    }
   });
 
   test("puts the rarer reader actions under More", async () => {
