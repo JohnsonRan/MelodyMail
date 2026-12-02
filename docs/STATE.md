@@ -4879,3 +4879,19 @@ limit was changed.
 Deferred: the companion CSS generator considered in reader review rounds 7–8. It copied sender
 widths and selectors to a second stylesheet. Reconstructing the cascade added complexity and
 required parsing the message again in the parent page. Static limits leave those rules intact.
+
+### Merge and deployment (2026-12-02)
+
+PR #16 merged into `main` as `378b2ba` after all six checks passed, with the reader fix as
+`ac892e0`. Time Travel bookmark `000005df-00000000-00005135-7ad602f29788475157eed87de74f79d5` was
+recorded before migration. The release drill on export `2026-12-02T0300Z` (79 rows, 70,690 bytes
+of SQL) applied 0017 to a local copy of production data and verified it. `migrate:prod` then
+applied `0017_fts_rowid.sql` to production, and a query showed 20 messages, 20 FTS rows and no
+null `fts_rowid`. `deploy:prod` uploaded version `98f1fa6a-0212-4adb-b782-052779771b6f`.
+
+After deployment `https://mail.ihtw.moe/api/health` answered 200 with `{"ok":true}`, the app
+shell and its versioned entry asset answered 200, and `sw.js` answered 200.
+
+Not verified: real mail receipt, forwarding, rules, Resend webhook delivery, signed attachment
+links, notification delivery, the reader fix on a physical iPhone, and production `cpuTime`.
+The browser suites run on Chromium only; WebKit results here come from Playwright, not iOS.
