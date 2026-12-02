@@ -349,6 +349,50 @@ describe("hostile HTML corpus", () => {
     // CSS background images count as images for the CSP, so they load with the same switch.
     expect(on.s.remote).toContain(`${TRACKER}/bg.png`);
   });
+
+  test("collapses blocked srcset-only images without alt text and shows them once allowed", async () => {
+    const url = `${TRACKER}/srcset-banner.png`;
+    const html = `<img id="ss" srcset="${url} 1x" width="180" height="60" style="width:180px;height:60px" alt="">`;
+    const off = await render({ html });
+    expect(off.result.hasRemoteContent).toBe(true);
+    expect(await attributes(off.s, off.result.sanitized, "#ss", ["srcset"])).toEqual([[null]]);
+    expect(
+      await mailFrame(off.s).evaluate(() => {
+        const img = document.getElementById("ss");
+        return img ? getComputedStyle(img).display : null;
+      }),
+    ).toBe("none");
+
+    const fulfill = (route: import("playwright").Route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "image/png",
+        body: Buffer.from(PNG_1X1, "base64"),
+      });
+    await off.s.page.route(url, fulfill);
+    try {
+      const on = await render({ html, remoteImages: true });
+      expect(await attributes(on.s, on.result.sanitized, "#ss", ["srcset"])).toEqual([
+        [`${url} 1x`],
+      ]);
+      expect(
+        await mailFrame(on.s).evaluate(() => {
+          const img = document.getElementById("ss") as HTMLImageElement | null;
+          return {
+            display: img ? getComputedStyle(img).display : null,
+            width: img ? Math.round(img.getBoundingClientRect().width) : 0,
+            decoded: Boolean(img?.complete && img.naturalWidth > 0),
+          };
+        }),
+      ).toEqual({
+        display: "inline",
+        width: 180,
+        decoded: true,
+      });
+    } finally {
+      await off.s.page.unroute(url, fulfill);
+    }
+  });
 });
 
 describe("inline images", () => {

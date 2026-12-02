@@ -182,7 +182,7 @@ async function deliver(c: Context<AppEnv>, id: string, key: string, copy: SentCo
       .bind(copy.subject, [...copy.to, ...copy.cc, ...copy.bcc].join(", "), copy.text, id),
     db
       .prepare(
-        "UPDATE messages SET status = 'sent', resend_id = ?, error = NULL WHERE id = ? AND status = 'sending'",
+        "UPDATE messages SET status = 'sent', resend_id = ?, error = NULL, fts_rowid = last_insert_rowid() WHERE id = ? AND status = 'sending'",
       )
       .bind(outcome.resendId, id),
     db.prepare("DELETE FROM drafts WHERE idempotency_key = ?").bind(key),

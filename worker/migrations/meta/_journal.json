@@ -120,6 +120,13 @@
       "when": 1795080799645,
       "tag": "0016_mailbox_ux",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796188590116,
+      "tag": "0017_fts_rowid",
+      "breakpoints": true
     }
   ]
 }

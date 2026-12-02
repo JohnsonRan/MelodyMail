@@ -74,9 +74,13 @@ Migration 0007 adds the index the folder queries need, for example
      cannot measure the srcdoc document, and `allow-same-origin` must never be added. Auto height
      was declined to keep this isolation (owner ruling 2026-11-17); so was letting the frame run a
      script that reports its size.
-   - In a frame up to 640 px wide, the frame stylesheet reflows mail laid out for a fixed width:
-     every element is capped at the frame width, tables use the fixed layout, cell widths and
-     picture heights are freed, and `<pre>` wraps. Wider frames keep the sender's layout.
+   - The reader collapses blocked image placeholders only if they have no remaining `src`,
+     `srcset`, or alt text. Allowed images and alt text stay visible.
+   - In frames up to 640 px wide, the reader wraps preformatted text and relaxes fixed cell and
+     column widths. Tables keep one grid for headers, rows, footers and captions. The stylesheet
+     caps wide tables without rewriting sender markup or styles. WebKit uses viewport-based
+     limits that leave room for body and cell padding. Content that still exceeds the frame can
+     scroll inside it. Wider frames keep sender table widths and `<pre>` formatting.
 4. **Attachments** are always downloaded and never opened in the app's origin:
    - create the Blob with type `application/octet-stream`;
    - download through an `<a download="<sanitized filename>">`;

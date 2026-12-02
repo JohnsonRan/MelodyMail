@@ -141,14 +141,30 @@ export const DARK_READING_STYLE =
   "<style>html{filter:invert(1) hue-rotate(180deg)}" +
   'img,svg image,[background],[style*="url(" i]{filter:invert(1) hue-rotate(180deg)}</style>';
 
-// Mail laid out for a fixed width (a 600-640 px newsletter) reflows to a narrow frame instead of
-// running off its right edge (owner ruling 2026-11-17). Only frames up to 640 px wide get it, so
-// mail that already fits a desktop reading pane keeps its layout. Without allow-same-origin or
-// scripts the frame cannot be measured, so it keeps its fixed height (docs/M4-mailbox.md).
-export const NARROW_FRAME_STYLE =
-  "<style>pre{white-space:pre-wrap}@media (max-width:640px){" +
-  "body *{max-width:100%!important;min-width:0!important;box-sizing:border-box}" +
-  "table{table-layout:fixed}td,th{width:auto!important}img,video{height:auto!important}}</style>";
+// Reflow narrow mail without replacing the native table grid or changing sender width rules.
+// The viewport cap works around WebKit ignoring percentage max-width on fixed-width tables.
+// It leaves 2em for body padding and another 2em of headroom for enclosing cells.
+const MAIL_FRAME_STYLE =
+  "<style>" +
+  "img:not([src]):not([srcset]){width:auto!important;height:auto!important}" +
+  'img:not([src]):not([srcset]):not([alt]),img:not([src]):not([srcset])[alt=""]{display:none!important}' +
+  "@media (max-width:640px){" +
+  ":is(#_#_,html,body){width:auto!important;min-width:0!important;max-width:100%!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}" +
+  ":is(#_#_,body *){max-width:100%!important;min-width:0!important;box-sizing:border-box!important}" +
+  ":is(#_#_,table){table-layout:auto!important}" +
+  ":is(#_#_,col,colgroup,td,th){width:auto!important}" +
+  ':is(#_#_,[nowrap],[style*="nowrap" i]){white-space:normal!important}' +
+  ":is(#_#_,pre){white-space:pre-wrap!important}" +
+  ":is(#_#_,img,video,svg){max-width:min(100%,calc(100vw - 2em))!important;height:auto!important}" +
+  "@supports (-webkit-hyphens:none){" +
+  ":is(#_#_,table){max-width:calc(100vw - 2em)!important}" +
+  ":is(#_#_,table table){max-width:calc(100vw - 4em)!important}" +
+  ':is(#_#_,table table[width$="%"]){max-width:100%!important}' +
+  "}" +
+  "@supports not (-webkit-hyphens:none){" +
+  ":is(#_#_,table:not(:has(> :is(tbody,thead,tfoot) > tr > :nth-child(2), > tr > :nth-child(2)))){table-layout:fixed!important}" +
+  "}" +
+  "}</style>";
 
 /**
  * The frame document: the CSP first, then no referrer, then a light page whatever the app
@@ -161,10 +177,11 @@ export function frameSrcdoc(body: string, remoteImages: boolean, darkReading = f
     `<meta http-equiv="Content-Security-Policy" content="${frameCsp(remoteImages)}">`,
     '<meta name="referrer" content="no-referrer">',
     '<meta charset="utf-8">',
-    "<style>:root{color-scheme:light}body{margin:0;padding:1em;background:white;color:black;",
-    "font-family:system-ui,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>",
-    NARROW_FRAME_STYLE,
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    "<style>:root{color-scheme:light}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}" +
+      "body{margin:0;padding:1em;background:white;color:black;font-family:system-ui,sans-serif;overflow-wrap:anywhere}" +
+      "img{max-width:100%;height:auto}pre{white-space:pre-wrap}</style>",
     darkReading ? DARK_READING_STYLE : "",
-    `</head><body>${body}</body></html>`,
+    `</head><body>${body}${MAIL_FRAME_STYLE}</body></html>`,
   ].join("");
 }

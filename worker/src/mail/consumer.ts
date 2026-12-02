@@ -54,6 +54,7 @@ async function saveParsed(env: Env, id: string, row: Row, p: ParsedHeaders) {
       `UPDATE messages SET status = 'parsed', message_id_hdr = ?1, in_reply_to = ?2,
          references_hdr = ?3, thread_key = ?4, subject = ?5, from_hdr = ?6, to_hdr = ?7,
          cc_hdr = ?8, date_hdr = ?9, snippet = ?10, has_attachments = ?11, from_key = ?13,
+         fts_rowid = last_insert_rowid(),
          spam = CASE WHEN ${listed} THEN 1 ELSE spam END,
          spam_at = CASE WHEN ${listed} THEN ${DB_NOW} ELSE spam_at END
        WHERE id = ?12 AND status = 'stored' ${FLAGS}`,

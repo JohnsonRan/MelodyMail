@@ -210,11 +210,19 @@ async function seed(kind: (i: number) => Kind) {
   )
     .bind(N, JSON.stringify(kinds.map((k) => code[k])), T0, STEP)
     .run();
-  await env.DB.prepare(
-    `INSERT INTO messages_fts (message_id, subject, sender, body)
-     SELECT id, subject, from_hdr, substr(replace(hex(randomblob(600)), 'A', ' '), 1, 1100)
-     FROM messages`,
-  ).run();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO messages_fts (message_id, subject, sender, body)
+       SELECT id, subject, from_hdr, substr(replace(hex(randomblob(600)), 'A', ' '), 1, 1100)
+       FROM messages`,
+    ),
+    env.DB.prepare(
+      `UPDATE messages
+          SET fts_rowid = messages_fts.rowid
+         FROM messages_fts
+        WHERE messages_fts.message_id = messages.id`,
+    ),
+  ]);
 }
 
 async function sparseRows() {
@@ -258,13 +266,35 @@ const countWhere = async (where: string) =>
 
 // --- operations -----------------------------------------------------------------------------
 
-const listPage = (folder: Folder) => (e: Env) =>
+const listPage = (folder: Folder, addressId?: number) => (e: Env) =>
+  addressId === undefined
+    ? e.DB.prepare(
+        `SELECT id, address_id, from_hdr, subject, snippet, received_at, read, starred, archived,
+           trashed, spam FROM messages WHERE ${FOLDERS[folder]}
+         ORDER BY received_at DESC, id DESC LIMIT ?`,
+      )
+        .bind(PAGE_MAX + 1)
+        .all()
+    : e.DB.prepare(
+        `SELECT id, address_id, from_hdr, subject, snippet, received_at, read, starred, archived,
+           trashed, spam FROM messages
+         WHERE ${FOLDERS[folder]} AND address_id = ?
+         ORDER BY received_at DESC, id DESC LIMIT ?`,
+      )
+        .bind(addressId, PAGE_MAX + 1)
+        .all();
+
+const searchPage = (phrase: string) => (e: Env) =>
   e.DB.prepare(
-    `SELECT id, address_id, from_hdr, subject, snippet, received_at, read, starred, archived,
-       trashed, spam FROM messages WHERE ${FOLDERS[folder]}
-     ORDER BY received_at DESC, id DESC LIMIT ?`,
+    `WITH hits AS MATERIALIZED (
+       SELECT DISTINCT message_id FROM messages_fts WHERE messages_fts MATCH ?
+     )
+     SELECT id, address_id, from_hdr, subject, snippet, received_at, read, starred, archived,
+       trashed, spam FROM hits CROSS JOIN messages m ON m.id = hits.message_id
+     WHERE m.trashed = 0 AND m.spam = 0
+     ORDER BY m.received_at DESC, m.id DESC LIMIT ?`,
   )
-    .bind(PAGE_MAX + 1)
+    .bind(phrase, PAGE_MAX + 1)
     .all();
 
 const unreadCounts = (e: Env) => e.DB.batch(unreadStatements(e.DB));
@@ -307,7 +337,10 @@ it("measures the folder statements", async () => {
   const unread = await countWhere("read = 0");
   const range = await countWhere("trashed = 0 AND archived = 0 AND spam = 0");
   await measure("mixed", "Inbox list page", LIST_BUDGET, listPage("inbox"));
+  await measure("mixed", "Inbox list page, sparse address", 10, listPage("inbox", SPARSE));
   await measure("mixed", "Spam list page", LIST_BUDGET, listPage("spam"));
+  await measure("mixed", "Spam list page, dense address", LIST_BUDGET, listPage("spam", 1));
+  await measure("mixed", "Search selective FTS", 200, searchPage('"Subject 4299"'));
   await measure("mixed", "unread counts", 3 * unread + range, unreadCounts);
   await measure("mixed", "count route, Inbox", viewBudget(range), (e) =>
     countStatement(e.DB, "inbox").all(),

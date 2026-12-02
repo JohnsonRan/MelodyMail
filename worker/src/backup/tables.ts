@@ -101,6 +101,7 @@ export const EXPORTED: ExportTable[] = [
       "spam",
       "spam_at",
       "from_key",
+      "fts_rowid",
     ],
     key: ["id"],
   },

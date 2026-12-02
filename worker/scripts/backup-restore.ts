@@ -34,12 +34,30 @@ export const DANGLING = [
   "DELETE FROM address_forwards WHERE address_id NOT IN (SELECT id FROM addresses) OR target_id NOT IN (SELECT id FROM forward_targets);",
   "DELETE FROM rule_forwards WHERE rule_id NOT IN (SELECT id FROM rules) OR target_id NOT IN (SELECT id FROM forward_targets);",
   "DELETE FROM telegram_cards WHERE message_id NOT IN (SELECT id FROM messages);",
+  // Drop FTS entries for purged messages or rows still unindexed in `messages` (stored/sending/
+  // failed/parse_failed) so re-parsing or re-sending after restore never creates a second FTS row.
+  "DELETE FROM messages_fts WHERE message_id NOT IN (SELECT id FROM messages WHERE status NOT IN ('stored', 'parse_failed', 'sending', 'failed'));",
 ];
 /** seq values held by more than one message; the counter moves past MAX(seq) only. */
 const SEQ_DUPLICATES =
   "SELECT seq, COUNT(*) AS n FROM messages WHERE seq IS NOT NULL GROUP BY seq HAVING COUNT(*) > 1 ORDER BY seq LIMIT 5";
 /** Tables the clean-up may shrink; a lower count there is reported, not failed. */
-const CLEANED = ["addresses", "address_forwards", "rule_forwards", "telegram_cards"];
+const CLEANED = [
+  "addresses",
+  "address_forwards",
+  "rule_forwards",
+  "telegram_cards",
+  "messages_fts",
+];
+/**
+ * An export reads `messages` and `messages_fts` at different times, so a purged row's FTS rowid
+ * can be reused by a newer message before `messages_fts` is exported. Recompute `fts_rowid` from
+ * the restored `messages_fts` rows so purging one restored message can never delete another's FTS.
+ */
+export const RESTORE_FTS_ROWID = [
+  "UPDATE messages SET fts_rowid = NULL;",
+  "UPDATE messages SET fts_rowid = messages_fts.rowid FROM messages_fts WHERE messages_fts.message_id = messages.id;",
+];
 
 class Stop extends Error {
   constructor(
@@ -128,15 +146,18 @@ export function restoreSql(manifest: Manifest, dir: string): string {
   );
   // An export from before migration 0016 restores into a database at its own migration, which has
   // no seq column and no counters table; 0016 runs afterwards and numbers the rows itself.
+  // Likewise, a pre-0017 export has no fts_rowid column yet when restored onto a pre-0017 schema.
   const first = texts.get("messages")?.[0];
-  const hasSeq =
-    first !== undefined && /(^|,)"seq"(,|$)/.test(insertColumns("messages", first) ?? "");
+  const cols = first !== undefined ? (insertColumns("messages", first) ?? "") : "";
+  const hasSeq = /(^|,)"seq"(,|$)/.test(cols);
+  const hasFtsRowid = /(^|,)"fts_rowid"(,|$)/.test(cols);
   return [
     `-- Export ${manifest.exportId}, migration ${manifest.migration}.`,
     "PRAGMA defer_foreign_keys = on;",
     [...texts.values()].flat().join(""),
     ...DANGLING,
     ...(hasSeq ? [RESTORE_COUNTER] : []),
+    ...(hasFtsRowid ? RESTORE_FTS_ROWID : []),
     "",
   ].join("\n");
 }

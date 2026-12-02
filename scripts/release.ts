@@ -34,10 +34,15 @@ if (!exportId || !/^\d{4}-\d{2}-\d{2}T\d{4}Z$/.test(exportId)) {
   process.exit(2);
 }
 
-function step(name: string, cmd: string[], cwd = ROOT): void {
+function step(name: string, cmd: string[], cwd = ROOT, extraEnv?: Record<string, string>): void {
   const start = performance.now();
   console.log(`\n=== ${name}`);
-  const code = Bun.spawnSync(cmd, { cwd, stdout: "inherit", stderr: "inherit" }).exitCode;
+  const code = Bun.spawnSync(cmd, {
+    cwd,
+    stdout: "inherit",
+    stderr: "inherit",
+    env: extraEnv ? { ...process.env, ...extraEnv } : process.env,
+  }).exitCode;
   console.log(`=== ${name}: exit ${code} (${((performance.now() - start) / 1000).toFixed(1)} s)`);
   if (code !== 0) process.exit(1);
 }
@@ -47,8 +52,9 @@ const dir = mkdtempSync(join(tmpdir(), "melodymail-release-"));
 const local = ["--local", "--persist-to", join(dir, "state")];
 
 step("check", [bun, "run", "check"]);
+// `check` just built web/dist; reuse it across the five browser suites.
 for (const suite of ["test:browser", "test:send", "test:pwa", "test:settings", "test:folders"]) {
-  step(suite, [bun, "run", suite]);
+  step(suite, [bun, "run", suite], ROOT, { MELODYMAIL_SKIP_BUILD: "1" });
 }
 step("production config", [bun, "scripts/prod-config.ts"], WORKER);
 step(

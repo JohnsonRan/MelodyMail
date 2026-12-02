@@ -4,8 +4,8 @@ import { VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
 import type { CSSProperties, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { PreferenceMenus } from "../preferences";
 import { AppLogo } from "./AppLogo";
+import { PreferenceMenus } from "./PreferenceMenus";
 import { SystemBanners } from "./SystemBanners";
 
 // From the Astryx login-card template: the page paints its own body background, and the column

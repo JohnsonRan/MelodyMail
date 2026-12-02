@@ -127,6 +127,9 @@ export class StubApp {
   reports: string[] = [];
   /** "Quiet while MelodyMail is open" (GET and PUT /api/settings/quiet). */
   quiet = false;
+  /** Number of GET /api/auth/state requests since reset, and whether the session is signed in. */
+  authStateCalls = 0;
+  authenticated = true;
   /** Replaces a static file's body, for example a new sw.js. */
   overrides = new Map<string, string>();
   readonly server: Server<undefined>;
@@ -173,6 +176,8 @@ export class StubApp {
     this.mailbox = new MailboxStub(() => this.store, this.patches);
     this.push = [];
     this.reports = [];
+    this.authStateCalls = 0;
+    this.authenticated = true;
     this.quiet = false;
     this.pushKey = null;
     this.overrides.clear();
@@ -197,7 +202,10 @@ export class StubApp {
 
   private async api(req: Request, url: URL): Promise<Response> {
     const path = url.pathname;
-    if (path === "/api/auth/state") return json({ initialized: true, authenticated: true });
+    if (path === "/api/auth/state") {
+      this.authStateCalls++;
+      return json({ initialized: true, authenticated: this.authenticated });
+    }
     if (path === "/api/addresses") {
       return json({ addresses: [{ id: 1, address: "shop@example.com", targetIds: [] }] });
     }

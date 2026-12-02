@@ -3,13 +3,21 @@ import { Center } from "@astryxdesign/core/Center";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Icon } from "@astryxdesign/core/Icon";
-import { IconButton } from "@astryxdesign/core/IconButton";
-import { HStack, Layout, LayoutContent, LayoutHeader, VStack } from "@astryxdesign/core/Layout";
+import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Heading } from "@astryxdesign/core/Text";
 import { useToast } from "@astryxdesign/core/Toast";
-import { ArrowPathIcon, EnvelopeOpenIcon } from "@heroicons/react/24/outline";
+import { EnvelopeOpenIcon } from "@heroicons/react/24/outline";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  type SetStateAction,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError } from "../api";
 import { NARROW } from "../breakpoints";
@@ -31,15 +39,14 @@ import {
   type MessageItem,
   setFlags,
 } from "../mailbox/api";
-import { BulkBar } from "../mailbox/BulkBar";
 import { DeleteDialog } from "../mailbox/DeleteDialog";
 import { FolderRow } from "../mailbox/FolderRow";
 import { ListBody, ListSkeleton } from "../mailbox/ListBody";
 import { useMailbox } from "../mailbox/MailboxContext";
+import { MailboxHeader } from "../mailbox/MailboxHeader";
 import { rowElement } from "../mailbox/MessageList";
 import { useMailShortcuts } from "../mailbox/useMailShortcuts";
 import "../mailbox/phone.css";
-import { SelectAllBanner } from "../mailbox/SelectAllBanner";
 import { useFolderRuns } from "../mailbox/useFolderRuns";
 import { useMessageList } from "../mailbox/useMessageList";
 import type { ReaderAction } from "../reader/ReaderToolbar";
@@ -82,7 +89,9 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
   // Phone selection mode: the bulk bar and the row checkboxes show only while it is on.
   const [selecting, setSelecting] = useState(false);
   const hadSelection = useRef(false);
-  const [cursor, setCursor] = useState(0);
+  // Keyboard cursor is only read by shortcuts, so keeping it in a ref avoids re-rendering the
+  // whole table on every row focus or j/k step.
+  const cursorRef = useRef(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [busyRow, setBusyRow] = useState<{ id: string; action: string } | null>(null);
   const running = useRef(false);
@@ -111,9 +120,12 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
   const { list, reload, applyLocal, exclusive, sentinel } = useMessageList(query, failed, () => {
     setSelected(new Set());
     setSelecting(false);
-    setCursor(0);
+    cursorRef.current = 0;
     resetRuns.current();
   });
+
+  const itemsRef = useRef(list.items);
+  itemsRef.current = list.items;
 
   const view = "folder" in query ? query : null;
   const runs = useFolderRuns({
@@ -167,7 +179,7 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
 
   const phoneSelecting = compact && selecting;
   // Swipe actions are a phone convenience: each duplicates a toolbar action (M8 decision 4).
-  const swipes = swipeActions(query);
+  const swipes = useMemo(() => swipeActions(query), [query]);
   const swipeOn = compact && coarse && !phoneSelecting && Object.keys(swipes).length > 0;
 
   /** Runs one action at a time on `ids`; resolves true when it succeeded. */
@@ -185,7 +197,7 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
         applyLocal(ids, flags);
         const leaves =
           flags === "deleted" ||
-          list.items.some((m) => ids.includes(m.id) && !belongs(withFlags(m, flags), query));
+          itemsRef.current.some((m) => ids.includes(m.id) && !belongs(withFlags(m, flags), query));
         if (leaves && openId && ids.includes(openId)) go(null);
         if (leaves) setSelected((prev) => new Set([...prev].filter((id) => !ids.includes(id))));
         const notice = NOTICES[name];
@@ -200,7 +212,7 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
         setBusy(null);
       }
     },
-    [applyLocal, failed, go, list.items, openId, query, refreshCounts, t, toast],
+    [applyLocal, failed, go, openId, query, refreshCounts, t, toast],
   );
 
   const onOpened = useCallback(
@@ -231,6 +243,41 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
     [act],
   );
 
+  const onOpenRow = useCallback((item: MessageItem) => go(item.id), [go]);
+  const onCursor = useCallback((index: number) => {
+    cursorRef.current = index;
+  }, []);
+  const onLongPress = useCallback((item: MessageItem) => {
+    setSelecting(true);
+    setSelected(new Set([item.id]));
+  }, []);
+  const swipeProp = useMemo(
+    () =>
+      swipeOn
+        ? {
+            actions: swipes,
+            run: (item: MessageItem, action: keyof typeof ACTION_FLAGS) =>
+              act(action, [item.id], ACTION_FLAGS[action]),
+          }
+        : undefined,
+    [act, swipeOn, swipes],
+  );
+
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
+  const wholeRef = useRef(runs.whole !== null);
+  wholeRef.current = runs.whole !== null;
+  const leaveWholeRef = useRef(runs.leaveWhole);
+  leaveWholeRef.current = runs.leaveWhole;
+
+  /** Unchecking a row leaves whole-folder mode (docs/M8-mailbox-ux.md, section 2). */
+  const select = useCallback((update: SetStateAction<Set<string>>) => {
+    const prev = selectedRef.current;
+    const next = typeof update === "function" ? update(prev) : update;
+    if (wholeRef.current && [...prev].some((id) => !next.has(id))) leaveWholeRef.current();
+    setSelected(next);
+  }, []);
+
   const refresh = () => {
     void reload();
     void refreshCounts();
@@ -240,7 +287,10 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
   const inTrash = folder === "trash";
   const inArchive = folder === "archive";
   const deletable: DeletableFolder | null = folder === "trash" || folder === "spam" ? folder : null;
-  const chosen = list.items.filter((m) => selected.has(m.id));
+  const chosen = useMemo(
+    () => list.items.filter((m) => selected.has(m.id)),
+    [list.items, selected],
+  );
 
   const bulk = async (action: BulkAction) => {
     const flags = action === "read" ? { read: true } : ACTION_FLAGS[action];
@@ -254,13 +304,6 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
     setSelected(new Set());
     const notice = NOTICES[action];
     if (notice && done > 0) toast({ body: t(`mail.done.${notice}`, { count: done }) });
-  };
-
-  /** Unchecking a row leaves whole-folder mode (docs/M8-mailbox-ux.md, section 2). */
-  const select: typeof setSelected = (update) => {
-    const next = typeof update === "function" ? update(selected) : update;
-    if (runs.whole && [...selected].some((id) => !next.has(id))) runs.leaveWhole();
-    setSelected(next);
   };
 
   // Trash and Spam say when their mail is deleted, and offer Empty while they hold any.
@@ -283,15 +326,15 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
   const targets = (): string[] => {
     if (selected.size > 0) return [...selected];
     if (openId) return [openId];
-    const row = list.items[cursor];
+    const row = list.items[cursorRef.current];
     return row ? [row.id] : [];
   };
 
   const moveCursor = (delta: number) => {
-    const index = Math.max(0, Math.min(list.items.length - 1, cursor + delta));
+    const index = Math.max(0, Math.min(list.items.length - 1, cursorRef.current + delta));
     const item = list.items[index];
     if (!item) return;
-    setCursor(index);
+    cursorRef.current = index;
     rowElement(item.id)?.focus();
   };
 
@@ -299,7 +342,7 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
     next: () => moveCursor(1),
     previous: () => moveCursor(-1),
     open: () => {
-      const item = list.items[cursor];
+      const item = list.items[cursorRef.current];
       if (item) go(item.id);
     },
     archive: () => {
@@ -367,61 +410,27 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
     <Layout
       height="fill"
       header={
-        <LayoutHeader hasDivider padding={3} paddingBlockEnd={2}>
-          <VStack gap={1.5} hAlign="stretch">
-            <HStack hAlign="between" vAlign="center" gap={3}>
-              <Heading level={1}>{title}</Heading>
-              <HStack gap={1} vAlign="center">
-                <IconButton
-                  label={t("mail.refresh")}
-                  tooltip={t("mail.refresh")}
-                  icon={<Icon icon={ArrowPathIcon} />}
-                  variant="ghost"
-                  size={compact ? "md" : "sm"}
-                  isDisabled={runs.looping}
-                  onClick={refresh}
-                />
-                {compact && (
-                  <Button
-                    label={selecting ? t("mail.selectDone") : t("mail.select")}
-                    variant="ghost"
-                    onClick={() => (selecting ? leaveSelecting() : setSelecting(true))}
-                  />
-                )}
-              </HStack>
-            </HStack>
-            {!compact || phoneSelecting ? (
-              <>
-                <BulkBar
-                  count={runs.whole ? runs.whole.total : selected.size}
-                  folder={folder}
-                  whole={runs.whole !== null}
-                  allStarred={chosen.length > 0 && chosen.every((m) => m.starred)}
-                  allRead={chosen.length > 0 && chosen.every((m) => m.read)}
-                  busy={busy}
-                  onAction={(action) => void bulk(action)}
-                  onDeleteForever={() => runs.askDelete([...selected])}
-                  idle={folderNote}
-                />
-                <SelectAllBanner
-                  folderName={title}
-                  loaded={list.items.length}
-                  offer={runs.offer}
-                  whole={runs.whole}
-                  progress={runs.request ? null : runs.progress}
-                  onSelectAll={runs.selectWhole}
-                  onClear={() => {
-                    runs.leaveWhole();
-                    setSelected(new Set());
-                  }}
-                  onStop={runs.stopLoop}
-                />
-              </>
-            ) : (
-              folderNote
-            )}
-          </VStack>
-        </LayoutHeader>
+        <MailboxHeader
+          title={title}
+          folder={folder}
+          compact={compact}
+          selecting={selecting}
+          phoneSelecting={phoneSelecting}
+          selectedCount={selected.size}
+          chosen={chosen}
+          loaded={list.items.length}
+          busy={busy}
+          runs={runs}
+          folderNote={folderNote}
+          onRefresh={refresh}
+          onToggleSelecting={() => (selecting ? leaveSelecting() : setSelecting(true))}
+          onBulk={(action) => void bulk(action)}
+          onDeleteForever={() => runs.askDelete([...selected])}
+          onClearSelection={() => {
+            runs.leaveWhole();
+            setSelected(new Set());
+          }}
+        />
       }
       content={
         <LayoutContent padding={0}>
@@ -433,29 +442,18 @@ export function MailboxPage({ query, title }: { query: ListQuery; title: string 
             rows={{
               folder,
               openId,
-              onOpen: (item) => go(item.id),
+              onOpen: onOpenRow,
               onQuickAction: !compact ? onQuickAction : undefined,
               busyRow,
               selected,
               setSelected: select,
-              onCursor: setCursor,
+              onCursor,
               selectable: !compact || selecting,
               // A phone row needs no header; in selection mode it holds select all.
               hasHeader: !compact || phoneSelecting,
               tapSelects: phoneSelecting,
-              onLongPress:
-                compact && coarse
-                  ? (item) => {
-                      setSelecting(true);
-                      setSelected(new Set([item.id]));
-                    }
-                  : undefined,
-              swipe: swipeOn
-                ? {
-                    actions: swipes,
-                    run: (item, action) => act(action, [item.id], ACTION_FLAGS[action]),
-                  }
-                : undefined,
+              onLongPress: compact && coarse ? onLongPress : undefined,
+              swipe: swipeProp,
             }}
           />
           {deletable && (

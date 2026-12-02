@@ -48,8 +48,11 @@ export default defineConfig({
       injectRegister: false,
       injectManifest: {
         // Hashed build output, index.html, the manifest and the icons. The woff fallbacks are
-        // left out: every browser that runs a service worker reads woff2.
+        // left out: every browser that runs a service worker reads woff2. Only the mail parser
+        // worker is excluded: raw .eml bodies are never cached offline, while every app route
+        // stays precached so NavigationRoute can render any URL offline.
         globPatterns: ["**/*.{js,css,html,woff2,png,svg,ico,webmanifest}"],
+        globIgnores: ["**/parse.worker-*.js"],
       },
       manifest: {
         // The brand is not translated; the manifest is one file for every locale.
@@ -90,8 +93,16 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             {
+              debugName: "vendor",
               name: (id, ctx) =>
-                id.includes("/node_modules/") && inFirstPaint(id, ctx) ? "vendor" : null,
+                id.replaceAll("\\", "/").includes("/node_modules/") && inFirstPaint(id, ctx)
+                  ? "vendor"
+                  : null,
+            },
+            {
+              debugName: "icons",
+              name: (id) =>
+                id.replaceAll("\\", "/").includes("/node_modules/@heroicons/") ? "icons" : null,
             },
           ],
         },

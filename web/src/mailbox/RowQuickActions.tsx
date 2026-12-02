@@ -15,8 +15,6 @@ import { useTranslation } from "react-i18next";
 import type { BulkAction } from "./actions";
 import type { Folder, MessageItem } from "./api";
 
-const STAR_COLOR: CSSProperties = { color: "var(--color-icon-yellow)" };
-
 /**
  * Single-row desktop hover quick actions, revealed via Astryx's CSS-only useContainerReveal
  * without triggering React re-renders. Respects each folder's allowed transitions (Spam never
@@ -104,7 +102,7 @@ export function RowQuickActions({
         label={item.starred ? t("mail.unstar") : t("mail.star")}
         tooltip={item.starred ? t("mail.unstar") : t("mail.star")}
         icon={
-          <span style={item.starred ? STAR_COLOR : undefined}>
+          <span className={item.starred ? "mail-star-icon" : undefined}>
             <Icon icon={item.starred ? StarIcon : StarOutline} />
           </span>
         }
