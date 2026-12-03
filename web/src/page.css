@@ -1,11 +1,29 @@
 /*
- * The page itself carries the theme's body colour. The app shell is 100dvh tall; below it (the
- * home-indicator area of an iPhone with viewport-fit=cover) the page showed the browser's default
- * canvas, a black band in dark mode.
+ * The page itself carries the theme's body colour. Wherever the app shell stops short of the
+ * screen, the page showed the browser's default canvas, a black band in dark mode.
  */
 html,
 body {
   background: var(--color-background-body);
+}
+
+/*
+ * Height of the signed-in app shell (MailShell). An iPhone Home Screen app on iOS 26 reports
+ * 100dvh short of the screen by the status bar (874 px screen, 812 px dvh on an iPhone 16 Pro),
+ * leaving a band of body colour under the shell (WebKit bug 313800). It has no browser bars, so
+ * the large viewport is the screen there. Safari tabs, Android and desktop keep 100dvh: in a tab
+ * 100lvh would run under the toolbar.
+ */
+:root {
+  --app-shell-height: 100dvh;
+}
+
+@media (display-mode: standalone) {
+  @supports (-webkit-touch-callout: none) {
+    :root {
+      --app-shell-height: 100lvh;
+    }
+  }
 }
 
 .app-logo {

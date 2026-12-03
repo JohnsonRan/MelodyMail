@@ -660,6 +660,38 @@ describe("phone end to end", () => {
     }
     await s.page.evaluate(() => localStorage.removeItem("melodymail.mode"));
   });
+
+  test("fills the screen with the app shell, by the large viewport in an iPhone Home Screen app", async () => {
+    await go("/", `[data-message-row="note3"]`);
+    // Chromium is never an iOS Home Screen app, so this reads the rule that applies there.
+    const found = await s.page.evaluate(() => {
+      const shell = document.querySelector(".astryx-app-shell");
+      const standalone: string[] = [];
+      const visit = (rules: CSSRuleList, conditions: string[]) => {
+        for (const rule of rules) {
+          if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) {
+            visit(rule.cssRules, [...conditions, rule.conditionText.replace(/\s+/g, "")]);
+          } else if (rule instanceof CSSStyleRule && rule.selectorText === ":root") {
+            const value = rule.style.getPropertyValue("--app-shell-height").trim();
+            if (value) standalone.push(`${conditions.join(" & ")} => ${value}`);
+          }
+        }
+      };
+      for (const sheet of document.styleSheets) visit(sheet.cssRules, []);
+      const shellHeight = () => shell?.getBoundingClientRect().height;
+      const inTab = shellHeight();
+      // The shell takes its height from the variable those rules set.
+      document.documentElement.style.setProperty("--app-shell-height", "500px");
+      const fromRule = shellHeight();
+      document.documentElement.style.removeProperty("--app-shell-height");
+      return { inTab, fromRule, viewport: window.innerHeight, rules: standalone };
+    });
+    expect([found.inTab, found.fromRule]).toEqual([found.viewport, 500]);
+    expect(found.rules).toEqual([
+      " => 100dvh",
+      "(display-mode:standalone) & (-webkit-touch-callout:none) => 100lvh",
+    ]);
+  });
 });
 
 describe("phone list", () => {
