@@ -4975,3 +4975,22 @@ verified until the owner checks it on the iPhone. Not verified: whether `100lvh`
 on the owner's iOS version (one report on WebKit bug 301994 says the band cannot be reached by
 the page at all; another project fixed it with `100lvh`), and where `position: fixed` elements
 (Compose button, drawer) sit after the change.
+
+### Merge and deployment (2026-12-03)
+
+PR #18 merged into `main` as `75be4a6`, with the fix as `ebb7c26`. Its first browser run failed
+in `mailbox end to end > caches authenticated state across folder navigations` (auth state
+requested twice, expected once); the rerun of that job passed, and the test passed five times
+locally. On `main`, `bun run check` passed in 15.7 s. `worker/deploy.local.jsonc` was missing
+again and was rebuilt from `wrangler d1 list` and the live domain. Time Travel bookmark
+`0000064d-00000000-00005136-66c78772d62ee5062394dc10c4b054b4` was recorded. `migrate:prod`
+reported no migrations to apply, and `deploy:prod` uploaded version
+`fe81493c-dfcf-4ca9-b4d9-f8cf82771cf7`. After deployment `/api/health` answered 200 with
+`{"ok":true}`, the app shell and `sw.js` answered 200, and the served stylesheet holds both
+`--app-shell-height` rules.
+
+Waiting on the owner: whether the band is gone on the iPhone after the app picks up the update.
+
+| Item | Source | Why it waits |
+| --- | --- | --- |
+| `open()` in `web/test/mailbox.test.ts` loads the page and then reloads it, so `authStateCalls` is 2 whenever the first load's request reaches the stub before the reload | PR #18 CI run 47101166381 | test-only race, passed on rerun; counting after the reload would fix it |
