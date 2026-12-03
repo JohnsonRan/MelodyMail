@@ -4959,3 +4959,19 @@ holds the frame stylesheet, byte for byte as built locally, new rule included.
 
 The owner checked the carrier notice on their iPhone after the update and reported that it
 displays correctly (2026-12-02).
+
+## App shell height in an iPhone Home Screen app (branch `ios-standalone-shell-height`, 2026-12-03)
+
+The owner reported a large band under the inbox on their iPhone 16 Pro, in the app installed on
+the Home Screen. Cause: iOS 26 reports `100dvh` 62 px short of the 874 px screen in a Home Screen
+app with `viewport-fit=cover` and `black-translucent`, so the body colour showed under the
+`100dvh` shell (WebKit bug 313800, other projects' reports of the same 62 px). The shell height
+is now `--app-shell-height` (`web/src/page.css`): `100lvh` under `(display-mode: standalone)` on
+WebKit for iOS (`-webkit-touch-callout`), `100dvh` everywhere else. Risk class Low (styling).
+
+A new phone test reads the rule and checks that the shell follows the variable; it fails with
+either hunk removed. Chromium never runs as an iOS Home Screen app, so the fix itself is not
+verified until the owner checks it on the iPhone. Not verified: whether `100lvh` covers the band
+on the owner's iOS version (one report on WebKit bug 301994 says the band cannot be reached by
+the page at all; another project fixed it with `100lvh`), and where `position: fixed` elements
+(Compose button, drawer) sit after the change.

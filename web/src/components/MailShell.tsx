@@ -216,7 +216,7 @@ export function MailShell() {
         banner={<SystemBanners />}
         variant="elevated"
         contentPadding={0}
-        style={{ height: "100dvh", minHeight: 0 }}
+        style={{ height: "var(--app-shell-height)", minHeight: 0 }}
         topNav={
           <TopNav
             label={t("nav.main")}
