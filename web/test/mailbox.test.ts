@@ -26,16 +26,20 @@ afterAll(async () => {
 });
 
 async function open(path = "/", width = 1280, mode = "light"): Promise<Session> {
-  session = await openSession(app.origin, path);
-  await session.page.setViewportSize({ width, height: 900 });
-  await session.page.addInitScript((m) => localStorage.setItem("melodymail.mode", m), mode);
-  await session.page.addInitScript(() => {
-    (window as unknown as { posted: string[] }).posted = [];
-    window.addEventListener("message", (e) =>
-      (window as unknown as { posted: string[] }).posted.push(String(e.data)),
-    );
+  // One page load: a load followed by a reload let the first load's requests reach the stub
+  // or not, depending on timing, and counts such as authStateCalls changed with it.
+  session = await openSession(app.origin, path, {
+    prepare: async (page) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.addInitScript((m) => localStorage.setItem("melodymail.mode", m), mode);
+      await page.addInitScript(() => {
+        (window as unknown as { posted: string[] }).posted = [];
+        window.addEventListener("message", (e) =>
+          (window as unknown as { posted: string[] }).posted.push(String(e.data)),
+        );
+      });
+    },
   });
-  await session.page.reload();
   await session.page.locator(`[data-message-row="note3"]`).waitFor();
   return session;
 }

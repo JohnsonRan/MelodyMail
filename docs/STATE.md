@@ -4991,6 +4991,12 @@ reported no migrations to apply, and `deploy:prod` uploaded version
 
 Waiting on the owner: whether the band is gone on the iPhone after the app picks up the update.
 
-| Item | Source | Why it waits |
-| --- | --- | --- |
-| `open()` in `web/test/mailbox.test.ts` loads the page and then reloads it, so `authStateCalls` is 2 whenever the first load's request reaches the stub before the reload | PR #18 CI run 47101166381 | test-only race, passed on rerun; counting after the reload would fix it |
+### Mailbox test race (branch `test-mailbox-single-load`, 2026-12-03)
+
+PR #18's first browser run failed in `caches authenticated state` with 2 auth state calls for 1.
+`open()` in `web/test/mailbox.test.ts` loaded the page and then reloaded it; the first load's
+`/api/auth/state` request reached the stub or not depending on timing. `open()` now sets the
+viewport and init scripts through `openSession`'s `prepare` hook, so each test loads once. With
+the old helper waiting for the first load's auth state response before the reload, the test
+failed with the CI message (expected 1, received 2); with the fix the mailbox suite passed three
+runs in a row and `bun run test:browser` passed 89 tests.
