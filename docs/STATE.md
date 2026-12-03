@@ -4989,7 +4989,8 @@ reported no migrations to apply, and `deploy:prod` uploaded version
 `{"ok":true}`, the app shell and `sw.js` answered 200, and the served stylesheet holds both
 `--app-shell-height` rules.
 
-Waiting on the owner: whether the band is gone on the iPhone after the app picks up the update.
+The owner checked the Home Screen app on their iPhone after the update and reported that the
+band is gone (2026-12-03). So `100lvh` reaches the bottom of the screen there.
 
 ### Mailbox test race (branch `test-mailbox-single-load`, 2026-12-03)
 
